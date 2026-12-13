@@ -28,9 +28,9 @@ Without an issue, use `+<any name>.<type>.md`. Types: `feature`, `bugfix`, and `
 After an update the overlay shows all but the internal ones.
 
 ## Release
-On a branch, collect the changelog files into `CHANGELOG.md` (`pip install towncrier`):
+On a branch, collect the changelog files into `CHANGELOG.md` (`py -m pip install towncrier`):
 ```
-towncrier build --yes --version 0.0.4
+py -m towncrier build --yes --version 0.0.4
 ```
 Commit and open a pull request. Merging it publishes the release. This can also be the last step of a normal pull request.
 GitHub Actions tests, builds and publishes the installer (about 5 minutes). Installed overlays pick it up within an hour.
