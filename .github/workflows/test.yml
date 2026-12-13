@@ -1,0 +1,18 @@
+# Runs the tests on every pull request and on every push or merge to main.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install truststore
+      - run: python -m tests.test_overlay

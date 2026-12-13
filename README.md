@@ -39,7 +39,7 @@ Local builds have no version and never update themselves.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
 
-`python -m tests.test_overlay` runs the tests.
+`python -m tests.test_overlay` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
 
 ## Limits
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.
