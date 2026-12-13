@@ -3,6 +3,7 @@ import os
 import sqlite3
 import sys
 
+from sidekick import VERSION
 from sidekick.cards import CardDB
 from sidekick.downloads import Images, Updater, log_error
 from sidekick.game import Game
@@ -50,7 +51,7 @@ def run_overlay():
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         w.attributes("-alpha", 1 if w is preview else 0.85)
-    handle = tk.Label(bar, text="MTGA Sidekick - drag me, right-click to fold",
+    handle = tk.Label(bar, text=f"MTGA Sidekick {VERSION or '(local build)'} - drag me, right-click to fold",
                       bg="#444", fg="white", font=("Segoe UI", 9), padx=8)
     handle.pack(side="left", fill="both", expand=True)
     notice = tk.Label(bar, text="Update ready - click to restart", bg="#1b5e20", fg="white",
