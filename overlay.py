@@ -526,7 +526,7 @@ def run_overlay():
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         return
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    game, tail, shown, dismissed = None, None, False, False
+    game, tail, shown, folded = None, None, False, False
 
     bar = tk.Tk()  # drag handle; the text window below it lets clicks through to Arena
     body = tk.Toplevel(bar)
@@ -535,7 +535,7 @@ def run_overlay():
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         w.attributes("-alpha", 1 if w is preview else 0.85)
-    handle = tk.Label(bar, text="MTGA overlay - drag me, right-click to hide",
+    handle = tk.Label(bar, text="MTGA overlay - drag me, right-click to fold",
                       bg="#444", fg="white", font=("Segoe UI", 9), padx=8)
     handle.pack(fill="both")
     body.configure(bg="#111", padx=8, pady=6)
@@ -561,7 +561,7 @@ def run_overlay():
     grab = {}
     handle.bind("<Button-1>", lambda e: grab.update(x=e.x, y=e.y))
     handle.bind("<B1-Motion>", lambda e: place(e.x_root - grab["x"], e.y_root - grab["y"]))
-    handle.bind("<Button-3>", lambda e: dismiss())
+    handle.bind("<Button-3>", lambda e: fold())
     place(20, 120)
 
     bar.update()
@@ -576,13 +576,13 @@ def run_overlay():
         nonlocal shown
         shown = on
         # Not tk's deiconify(): it takes keyboard focus away from Arena.
-        for hwnd in (bar_hwnd, body_hwnd):
-            user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE if on else SW_HIDE)
+        for hwnd, visible in ((bar_hwnd, on), (body_hwnd, on and not folded)):
+            user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE if visible else SW_HIDE)
 
     def hovered():
         """(card, label) under the mouse. Polled, because the list lets mouse events through to Arena."""
         x, y = bar.winfo_pointerxy()
-        if shown and 0 <= x - body.winfo_rootx() < body.winfo_width():
+        if shown and not folded and 0 <= x - body.winfo_rootx() < body.winfo_width():
             for (_, card), label in zip(lines, labels):
                 if card and 0 <= y - label.winfo_rooty() < label.winfo_height():
                     return card, label
@@ -618,21 +618,19 @@ def run_overlay():
             log_error()
         bar.after(100, hover_tick)
 
-    def dismiss():
-        """Hidden until the next Arena start."""
-        nonlocal dismissed
-        dismissed = True
-        show(False)
+    def fold():
+        """Toggle between the full overlay and just the title bar."""
+        nonlocal folded
+        folded = not folded
+        show(shown)
 
     def update():
-        nonlocal game, tail, dismissed
+        nonlocal game, tail
         arena = user32.FindWindowW("UnityWndClass", "MTGA")
         if not arena:
-            game, dismissed = None, False
+            game = None
             if shown:
                 show(False)
-            return 2000
-        if dismissed:
             return 2000
         active = user32.GetForegroundWindow() in (arena, bar_hwnd, body_hwnd)
         if shown != active:

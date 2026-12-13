@@ -12,7 +12,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 2. In Arena, turn on Options > Account > Detailed Logs (Plugin Support) and restart Arena.
 3. Run Arena windowed or borderless.
 
-Point at a card name to see the card. Drag the grey bar to move the overlay. Right-click the bar to hide it until Arena's next start.
+Point at a card name to see the card. Drag the grey bar to move the overlay. Right-click the bar to fold the overlay down to its title, and again to unfold it.
 Uninstall under Windows Settings > Apps.
 
 ## Build
