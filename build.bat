@@ -1,7 +1,7 @@
 @echo off
 rem Needs Python 3.11+ with "pip install pyinstaller pillow" and Inno Setup 6.
 cd /d "%~dp0"
-python test_overlay.py || exit /b 1
+python -m tests.test_overlay || exit /b 1
 python -m PyInstaller --noconfirm --clean --windowed --specpath build --name "MTGA Overlay" overlay.py || exit /b 1
 set ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe
 if not exist "%ISCC%" set ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe

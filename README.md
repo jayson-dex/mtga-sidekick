@@ -7,6 +7,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 - **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
   and every instant, flash card or discard/cycling effect of the set they could be holding.
   Cycling that only draws a card or fetches a land is left out.
+  Below that are the cards that can still be in your library: your deck minus every card of yours seen elsewhere.
 
 ## Install
 1. Run `MTGA-Overlay-Setup.exe`. It starts with Windows and shows itself whenever you are in Arena.
@@ -19,6 +20,16 @@ Uninstall under Windows Settings > Apps.
 ## Build
 Install Python 3.11+, `pip install pyinstaller pillow` and Inno Setup 6, then run `build.bat`.
 It runs the tests and writes `dist/MTGA-Overlay-Setup.exe`.
+
+## Code
+- `overlay.py`: start here. Opens the window, or runs the `--replay` check.
+- `sidekick/window.py`: follows the log and draws the window.
+- `sidekick/game.py`: draft and game state from Arena's log, and what the opponent can play.
+- `sidekick/render.py`: the text the overlay shows.
+- `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
+- `sidekick/downloads.py`: 17Lands win rates, Scryfall images, error log.
+
+`python -m tests.test_overlay` runs the tests.
 
 ## Limits
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.

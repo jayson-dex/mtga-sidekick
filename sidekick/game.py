@@ -1,0 +1,227 @@
+"""Draft and game state, built from the lines of Arena's log."""
+import json
+import re
+from collections import Counter
+
+from sidekick.cards import readable
+from sidekick.downloads import Stats
+from sidekick.mana import COLOR_NAMES, action_cost, can_pay, produced
+
+HASTE = 9
+SEEN_ZONES = {f"ZoneType_{z}" for z in ("Hand", "Battlefield", "Graveyard", "Exile", "Stack")}
+SORCERY_SPEED = re.compile(
+    r"as a sorcery|^(Station|Equip|Reconfigure|Saddle|Level up|Unearth|Embalm|Eternalize|Encore|Scavenge|Outlast)\b", re.I)
+
+
+def parse_pack(line):
+    """(pack, pick, card ids) if the log line offers a draft pack, else None."""
+    if "PackCards" not in line and "DraftPack" not in line:
+        return None
+    line = line.replace("\\", "")  # bot drafts nest JSON inside a JSON string
+    human = re.search(r'"PackCards": ?"([\d,]+)"', line)
+    cards = human or re.search(r'"DraftPack": ?\[([^\]]+)\]', line)
+    keys, first = (("SelfPack", "SelfPick"), 0) if human else (("PackNumber", "PickNumber"), 1)
+    numbers = [re.search(rf'"{k}": ?(\d+)', line) for k in keys]
+    if not cards or not all(numbers):
+        return None
+    pack, pick = (int(n[1]) + first for n in numbers)
+    return pack, pick, [int(g) for g in re.findall(r"\d+", cards[1])]
+
+
+def parse_deck(line):
+    """Card ids of your main deck, one per copy. Arena logs it when a game starts and after sideboarding."""
+    cards = re.search(r'"deckCards": ?\[([\d, ]+)\]', line)
+    return [int(g) for g in re.findall(r"\d+", cards[1])] if cards else None
+
+
+class Game:
+    def __init__(self, db):
+        self.db = db
+        self.me = None
+        self.set_code = None
+        self.pool = {}
+        self.pack = None  # draft pack waiting for a pick
+        self.deck = []
+        self.stats = None
+        self.logs_off = False
+        self.reset()
+
+    def reset(self):
+        self.objs, self.zones, self.players, self.actions = {}, {}, {}, []
+        self.turn_of = None
+        self.over = False
+
+    def feed(self, line):
+        """Apply one log line; yields after each game state so callers can look at it."""
+        offered = parse_pack(line)
+        if "DETAILED LOGS:" in line:
+            self.logs_off = "DISABLED" in line
+        if offered:
+            self.pack = offered
+            code = self.db.set_of(offered[2])
+            if code and (not self.stats or self.stats.set_code != code):
+                self.stats = Stats(code)
+        elif re.search(r"==> \w*Draft(Make)?Pick\b", line):
+            self.pack = None
+        event = re.search(r'"eventId": ?"([^"]+)"', line)
+        if event and "matchGameRoomStateChangedEvent" in line:
+            self.pack = None
+            self.load_set(event[1])
+        self.deck = parse_deck(line) or self.deck
+        if '"greToClientEvent"' not in line:
+            return
+        try:
+            messages = json.loads(line[line.index("{"):])["greToClientEvent"]["greToClientMessages"]
+        except (ValueError, KeyError):
+            return
+        for m in messages:
+            if m["type"] == "GREMessageType_ConnectResp":
+                self.me = m["systemSeatIds"][0]
+            if "gameStateMessage" in m:
+                self.apply(m["gameStateMessage"])
+                yield m["gameStateMessage"]
+
+    def load_set(self, event):
+        code = next((t for t in event.split("_")
+                     if self.db.query("select 1 from Cards where ExpansionCode=? limit 1", (t,))), None)
+        if code == self.set_code:
+            return
+        self.set_code = code
+        self.pool = self.db.pool(code) if code else {}
+
+    def apply(self, g):
+        if g.get("type") == "GameStateType_Full":
+            self.reset()
+        for z in g.get("zones", []):
+            self.zones[z["zoneId"]] = z
+        for o in g.get("gameObjects", []):
+            self.objs[o["instanceId"]] = o
+        for i in g.get("diffDeletedInstanceIds", []):
+            self.objs.pop(i, None)
+        for p in g.get("players", []):
+            self.players[p["systemSeatNumber"]] = p
+        self.turn_of = g.get("turnInfo", {}).get("activePlayer", self.turn_of)
+        if "actions" in g:
+            self.actions = g["actions"]
+        if g.get("gameInfo", {}).get("stage") == "GameStage_GameOver":
+            self.over = True
+
+    def active(self):
+        return self.me is not None and bool(self.objs) and not self.over
+
+    def zone(self, kind):
+        """Instance ids in one of the opponent's own zones."""
+        return [i for z in self.zones.values()
+                if z["type"] == kind and z.get("ownerSeatId") not in (None, self.me)
+                for i in z.get("objectInstanceIds", [])]
+
+    def library(self):
+        """-> (cards in your library, {name: copies that can still be in it})"""
+        left = Counter(c.name for c in map(self.db.card, self.deck) if c)
+        size = 0
+        for z in self.zones.values():
+            ids = z.get("objectInstanceIds", [])
+            if z["type"] == "ZoneType_Library" and z.get("ownerSeatId") == self.me:
+                size = len(ids)
+            if z["type"] not in SEEN_ZONES:
+                continue
+            for obj in (self.objs[i] for i in ids if i in self.objs):
+                card = self.db.card(obj["grpId"])
+                if obj.get("ownerSeatId") != self.me or obj.get("type") != "GameObjectType_Card" or not card:
+                    continue
+                # A transformed card, or one cast as its other half, carries that face's id.
+                # shortcut: a permanent that became a copy counts as the copied card, upgrade by tracking first-seen ids
+                names = [card.name] + [f.name for f in map(self.db.card, card.faces) if f]
+                name = next((n for n in names if left[n] > 0), None)
+                if name:
+                    left[name] -= 1
+        return size, +left
+
+    def opp_actions(self, kind):
+        for a in self.actions:
+            obj = self.objs.get(a["action"].get("instanceId"))
+            if a.get("seatId") != self.me and a["action"]["actionType"] == kind and obj:
+                yield a["action"], obj
+
+    def usable(self, obj, ability_text):
+        """False if the ability needs {T} and its source can't tap."""
+        if "{oT}" not in ability_text.split(":")[0]:
+            return True
+        sick = (obj.get("hasSummoningSickness") and "CardType_Creature" in obj.get("cardTypes", [])
+                and HASTE not in [u["grpId"] for u in obj.get("uniqueAbilities", [])])
+        return not obj.get("isTapped") and not sick
+
+    def fast(self, ability_text):
+        """Can the opponent activate this at instant speed now?"""
+        return (not SORCERY_SPEED.search(ability_text)
+                and not ("only during your turn" in ability_text and self.turn_of == self.me))
+
+    def mana(self):
+        """Instance id -> color sets it can produce now."""
+        sources = {}
+        for action, obj in self.opp_actions("ActionType_Activate_Mana"):
+            text = self.db.ability(action.get("abilityGrpId"))[0]
+            # shortcut: mana abilities that cost mana are ignored, upgrade if a set leans on filter lands
+            if action.get("manaCost") or not self.usable(obj, text):
+                continue
+            new, old = produced(text), sources.get(obj["instanceId"], [])
+            size = max(len(new), len(old))
+            # A permanent with several mana abilities can use any one of them.
+            sources[obj["instanceId"]] = [
+                (new[i] if i < len(new) else set()) | (old[i] if i < len(old) else set()) for i in range(size)]
+        opp = next((p for s, p in self.players.items() if s != self.me), {})
+        for n, m in enumerate(opp.get("manaPool", [])):
+            color = COLOR_NAMES.get(m["color"].split("_")[1], "C")
+            sources[f"pool{n}"] = [{color}] * m.get("count", 1)
+        return sources
+
+    def view(self):
+        """-> dict with mana (int), sure [(text, card)], maybe [(card, note)]"""
+        sources = self.mana()
+        units = [u for s in sources.values() for u in s]
+        sure = {}  # text -> card; the same play from two copies is listed once
+
+        for kind in ("ActionType_Activate", "ActionType_Cast"):
+            for action, obj in self.opp_actions(kind):
+                card = self.db.card(obj["grpId"])
+                text, loyalty = self.db.ability(action.get("abilityGrpId"))
+                if not card:
+                    continue
+                if kind == "ActionType_Cast":
+                    ok, own_units = card.instant, units
+                else:
+                    head = text.split(":")[0]
+                    ok = not loyalty and self.fast(text) and self.usable(obj, text)
+                    spent = "{oT}" in head or "Sacrifice CARDNAME" in head
+                    own_units = [u for i, s in sources.items()
+                                 if not (spent and i == obj["instanceId"]) for u in s]
+                if ok and can_pay(action_cost(action), own_units):
+                    zone = self.zones.get(obj.get("zoneId"), {}).get("type", "").replace("ZoneType_", "").lower()
+                    detail = "cast" if kind == "ActionType_Cast" else readable(text, card.name)
+                    sure[f"{card.name} ({zone}): {detail}"] = card
+
+        hand = self.zone("ZoneType_Hand")
+        known = [self.db.card(self.objs[i]["grpId"]) for i in hand if i in self.objs]
+        sure.update({f"{c.name} (in hand)": c for c in known
+                     if c and c.instant and can_pay(c.cost, units)})
+
+        sure.update({f"{c.name} (hand): {readable(text, c.name)}": c for c in known if c
+                     for cost, text in c.hand if self.fast(text) and can_pay(cost, units)})
+
+        hidden = len(hand) - len(known)
+        maybe = []
+        for c in self.pool.values():
+            if not hidden:
+                continue
+            maybe += [(c, readable(text, c.name)) for cost, text in c.hand
+                      if self.fast(text) and can_pay(cost, units)]
+            if not c.instant:
+                continue
+            note = ""
+            if not can_pay(c.cost, units):
+                if not c.discount or not can_pay((max(0, c.cost[0] - c.discount), c.cost[1]), units):
+                    continue
+                note = "if discounted"
+            maybe.append((c, note))
+        return {"mana": len(units), "hand": len(hand), "sure": list(sure.items()),
+                "maybe": sorted(maybe, key=lambda m: m[0].name)}

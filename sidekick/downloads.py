@@ -1,0 +1,122 @@
+"""What comes from the internet, cached in DATA: 17Lands win rates and Scryfall card images."""
+import csv
+import email.utils
+import gzip
+import io
+import json
+import os
+import threading
+import traceback
+import urllib.error
+import urllib.request
+from collections import Counter
+
+DATA = os.path.expandvars(r"%LOCALAPPDATA%\MTGA Overlay")
+GAME_DATA = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{}.{}.csv.gz"
+CARD_IMAGE = "https://api.scryfall.com/cards/arena/{}?format=image&version=normal"
+MIN_SAMPLE = 500  # games in hand; below this a win rate is mostly noise
+
+
+def log_error():
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, "error.log"), "a", encoding="utf-8") as f:
+        f.write(traceback.format_exc() + "\n")
+
+
+def win_rates(game_data):
+    """17Lands game data (binary csv.gz file) -> {card name: GIH WR in percent}"""
+    with io.TextIOWrapper(gzip.open(game_data), encoding="utf-8", newline="") as f:
+        rows = csv.reader(f)
+        head = next(rows)
+        col = {name: i for i, name in enumerate(head)}
+        won = col["won"]
+        cards = [(name[6:], i, col["opening_hand_" + name[6:]])
+                 for name, i in col.items() if name.startswith("drawn_")]
+        seen, wins = Counter(), Counter()
+        for row in rows:
+            for name, drawn, opening in cards:
+                if row[drawn] != "0" or row[opening] != "0":
+                    n = int(float(row[drawn] or 0)) + int(float(row[opening] or 0))
+                    seen[name] += n
+                    if row[won] == "True":
+                        wins[name] += n
+    return {name: 100 * wins[name] / n for name, n in seen.items() if n >= MIN_SAMPLE}
+
+
+class Stats:
+    """Win rates of one set, loaded in the background and cached in DATA."""
+
+    def __init__(self, set_code):
+        self.set_code, self.rates, self.note = set_code, {}, "Loading 17Lands win rates..."
+        threading.Thread(target=self.load, daemon=True).start()
+
+    def load(self):
+        path = os.path.join(DATA, f"{self.set_code}.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                self.rates = json.load(f)
+        except (OSError, ValueError):
+            pass
+        try:
+            fresh = self.download(os.path.getmtime(path) if self.rates else None)
+            if fresh:
+                self.rates, modified = fresh
+                os.makedirs(DATA, exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(self.rates, f)
+                os.utime(path, (modified, modified))
+            self.note = "" if self.rates else "No 17Lands data yet (published about 3 weeks after a set's release)"
+        except Exception:  # a background thread has no one else to report to
+            log_error()
+            self.note = "" if self.rates else "Couldn't load 17Lands win rates"
+
+    def download(self, cached):
+        """-> (rates, last modified), or None if there is no data or the cache is current"""
+        for event in ("PremierDraftCombined", "PremierDraft"):
+            request = urllib.request.Request(
+                GAME_DATA.format(self.set_code, event), headers={"User-Agent": "mtga-overlay"})
+            if cached:
+                request.add_header("If-Modified-Since", email.utils.formatdate(cached, usegmt=True))
+            try:
+                with urllib.request.urlopen(request, timeout=60) as reply:
+                    modified = email.utils.parsedate_to_datetime(reply.headers["Last-Modified"]).timestamp()
+                    return win_rates(io.BytesIO(reply.read())), modified
+            except urllib.error.HTTPError as e:
+                if e.code == 304:
+                    return None
+                if e.code not in (403, 404):
+                    raise
+        return None
+
+
+class Images:
+    """Card images, fetched one at a time in the background and kept in DATA."""
+
+    def __init__(self):
+        self.failed, self.busy = set(), False
+
+    def path(self, grp):
+        """Image file of a card, or None while it isn't available. Call again until it is."""
+        path = os.path.join(DATA, "cards", f"{grp}.jpg")
+        if os.path.exists(path):
+            return path
+        if not self.busy and grp not in self.failed:
+            self.busy = True
+            threading.Thread(target=self.load, args=(grp, path), daemon=True).start()
+        return None
+
+    def load(self, grp, path):
+        try:
+            request = urllib.request.Request(
+                CARD_IMAGE.format(grp), headers={"User-Agent": "mtga-overlay", "Accept": "*/*"})
+            with urllib.request.urlopen(request, timeout=15) as reply:
+                data = reply.read()
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+        except Exception:  # a background thread has no one else to report to
+            self.failed.add(grp)
+            log_error()
+        finally:
+            self.busy = False

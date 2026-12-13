@@ -1,0 +1,108 @@
+"""Card data from the database Arena installs."""
+import glob
+import os
+import re
+import sqlite3
+from collections import Counter, namedtuple
+from contextlib import closing
+
+from sidekick.mana import COLORS, parse_cost
+
+INSTANT, LAND, FLASH = "4", "5", "7"
+
+# hand: [(cost, text)] of abilities activated by discarding the card; faces: ids of its other faces or halves
+Card = namedtuple("Card", "grp name types colors cost instant discount hand faces")
+
+
+def hand_abilities(texts):
+    """{id: rules text} of one card -> {id: text} of those used by discarding it. Plain cycling is left out."""
+    cycled = " ".join(t for t in texts.values() if re.match(r"When you cycle (CARDNAME|this card)", t))
+    out = {}
+    for aid, text in texts.items():
+        if re.search(r"discard (CARDNAME|this card)\b[^:\"]*:", text, re.I):
+            out[aid] = text
+        elif cycled and re.match(r"[\w ]*cycling\b", text, re.I):
+            out[aid] = f"{text}. {cycled}"
+    return out
+
+
+def readable(text, name):
+    """'{2oB}: CARDNAME ...' -> '{2}{B}: <name> ...'"""
+    text = text.replace("CARDNAME", name)
+    return re.sub(r"\{([^}]+)\}", lambda m: "".join(f"{{{s}}}" for s in m[1].split("o") if s), text)
+
+
+class CardDB:
+    def __init__(self, log):
+        # Arena writes its own install folder into the first lines of its log.
+        with open(log, encoding="utf-8", errors="replace") as f:
+            found = re.search(r"Mono path\[0\] = '(.+)/Managed'", f.read(5000))
+        if not found:
+            raise FileNotFoundError("Arena install folder not in log")
+        self.files = os.path.join(glob.escape(found[1]), "Downloads", "Raw", "Raw_CardDatabase_*.mtga")
+        self.cards, self.texts = {}, {}
+        self.query("select GrpId from Cards limit 1")  # fails while Arena is updating
+
+    def query(self, sql, args=()):
+        """Opens the file per lookup: a lasting handle would stop Arena replacing it in an update."""
+        files = glob.glob(self.files)
+        if not files:
+            raise FileNotFoundError(self.files)
+        path = max(files, key=os.path.getmtime).replace("\\", "/")
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as con:
+            return con.execute(sql, args).fetchall()
+
+    def loc(self, loc_id):
+        rows = self.query("select Loc from Localizations_enUS where LocId=? order by Formatted", (loc_id,))
+        return re.sub(r"<[^>]+>", "", rows[0][0]) if rows and rows[0][0] else ""
+
+    def ability(self, aid):
+        if aid not in self.texts:
+            rows = self.query("select TextId, LoyaltyCost from Abilities where Id=?", (aid,))
+            self.texts[aid] = (self.loc(rows[0][0]), bool(rows[0][1])) if rows else ("", False)
+        return self.texts[aid]
+
+    def card(self, grp):
+        if grp not in self.cards:
+            rows = self.query(
+                "select TitleId, Types, Colors, OldSchoolManaText, AbilityIds, LinkedFaceGrpIds from Cards where GrpId=?",
+                (grp,))
+            if not rows:
+                return None
+            title, types, colors, mana, abilities, faces = rows[0]
+            types = types.split(",")
+            ids = [a.split(":")[0] for a in abilities.split(",") if a]
+            cost = parse_cost(mana)
+            discount = 0
+            for a in ids:
+                m = re.search(r"This spell costs \{o(\w+)\} less to cast( for each)?", self.ability(int(a))[0])
+                if m:
+                    discount = cost[0] if m[2] or not m[1].isdigit() else int(m[1])
+            hand = [(parse_cost(self.query("select OldSchoolManaText from Abilities where Id=?", (a,))[0][0] or ""), text)
+                    for a, text in hand_abilities({int(a): self.ability(int(a))[0] for a in ids}).items()]
+            self.cards[grp] = Card(
+                grp, self.loc(title), types, {COLORS[int(c) - 1] for c in colors.split(",") if c},
+                cost, INSTANT in types or FLASH in ids, discount, hand,
+                [int(f) for f in (faces or "").split(",") if f])
+        return self.cards[grp]
+
+    def pool(self, set_code):
+        """Cards of a set by name, without lands that only tap for mana or the like."""
+        rows = self.query(
+            "select GrpId from Cards where ExpansionCode=? and IsToken=0 and IsPrimaryCard=1", (set_code,))
+        cards = {c.name: c for c in (self.card(r[0]) for r in rows)}
+        # Halves castable from hand: split 5, Adventure 7, modal back 9, Omen 17. They borrow the whole card's image.
+        halves = self.query(
+            "select GrpId, LinkedFaceGrpIds from Cards where ExpansionCode=? and IsToken=0 and IsPrimaryCard=0 "
+            "and LinkedFaceType in (5, 7, 9, 17)", (set_code,))
+        for grp, whole in halves:
+            half = self.card(grp)
+            if half.instant and whole:
+                cards.setdefault(half.name, half._replace(grp=int(whole.split(",")[0])))
+        return {n: c for n, c in cards.items() if LAND not in c.types or c.hand}
+
+    def set_of(self, grps):
+        """The set most of these cards belong to."""
+        rows = self.query(
+            f"select ExpansionCode from Cards where GrpId in ({','.join('?' * len(grps))})", grps)
+        return Counter(r[0] for r in rows).most_common(1)[0][0] if rows else None
