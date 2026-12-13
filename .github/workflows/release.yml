@@ -1,25 +1,44 @@
-# Run towncrier first (see README), then push a tag like v0.0.2 to build the installer and publish it.
+# Merging a new version in CHANGELOG.md (see README) builds the installer and publishes it.
 # Installed overlays then update themselves.
 name: Release
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    branches: [main]
+    paths: [CHANGELOG.md]
 permissions:
   contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.find.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find an unreleased version
+        id: find
+        run: |
+          version=$(awk '/^## / { print $2; exit }' CHANGELOG.md)
+          if [ -z "$version" ] || gh release view "v$version" > /dev/null 2>&1; then
+            echo "Nothing to release"
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::$version is not a version like 0.0.4"
+            exit 1
+          fi
   release:
+    needs: version
+    if: needs.version.outputs.version
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
     env:
-      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Release notes
-        run: |
-          awk -v version="${GITHUB_REF_NAME#v}" '/^## / { on = $2 == version } on' CHANGELOG.md > notes.md
-          test -s notes.md || { echo "::error::CHANGELOG.md has no $GITHUB_REF_NAME, run towncrier build first"; exit 1; }
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -27,8 +46,9 @@ jobs:
       - run: choco install innosetup -y --no-progress
       - name: Build
         run: |
-          export VERSION="${GITHUB_REF_NAME#v}"
           echo "VERSION = \"$VERSION\"" > sidekick/__init__.py
           ./build.bat
       - name: Publish
-        run: gh release create "$GITHUB_REF_NAME" dist/MTGA-Sidekick-Setup.exe --verify-tag --notes-file notes.md
+        run: |
+          awk -v version="$VERSION" '/^## / { on = $2 == version } on' CHANGELOG.md > notes.md
+          gh release create "v$VERSION" dist/MTGA-Sidekick-Setup.exe --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
