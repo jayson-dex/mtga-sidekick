@@ -9,6 +9,7 @@ import ctypes
 import json
 import os
 import random
+import signal
 import sys
 import tempfile
 
@@ -112,6 +113,7 @@ SCENARIOS = {"draft": draft, "game": game}
 
 
 def main(scenario, code="TDM"):
+    signal.signal(signal.SIGINT, signal.SIG_DFL)  # tkinter would swallow Ctrl+C
     db = CardDB(window.LOG)
     if not db.pool(code):
         sys.exit(f"Arena has no cards of set {code}")

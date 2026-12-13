@@ -35,7 +35,7 @@ Local builds have no version and never update themselves.
 - `overlay.py`: start here. Opens the window, or runs the `--replay` check.
 - `sidekick/window.py`: follows the log and draws the window.
 - `sidekick/game.py`: draft and game state from Arena's log, and what the opponent can play.
-- `sidekick/render.py`: the text the overlay shows.
+- `sidekick/render.py`: the lines the overlay shows. `sidekick/rows.py`: draws the ones with a card.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
 

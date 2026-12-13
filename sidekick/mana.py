@@ -5,16 +5,33 @@ COLORS = "WUBRG"
 COLOR_NAMES = {"White": "W", "Blue": "U", "Black": "B", "Red": "R", "Green": "G"}
 
 
+def symbols(text):
+    """'o2oUo(W/B)' -> ['2', 'U', '(W/B)']"""
+    return re.findall(r"o(\([^)]*\)|\d+|[A-Z])", text)
+
+
 def parse_cost(text):
     """'o2oUo(W/B)' -> (2, [{'U'}, {'W','B'}]). X counts as 0."""
     generic, pips = 0, []
-    for sym in re.findall(r"o(\([^)]*\)|\d+|[A-Z])", text):
+    for sym in symbols(text):
         if sym.isdigit():
             generic += int(sym)
         elif sym != "X":
             # A '2' or 'P' alternative (2/W, W/P) is ignored: only the colored half counts.
             pips.append(set(sym) & set(COLORS + "C"))
     return generic, [p for p in pips if p]
+
+
+def cost_symbols(cost):
+    """(2, [{'U'}, {'W','B'}]) -> ['2', 'U', '(W/B)']"""
+    generic, pips = cost
+    return [str(generic)] * bool(generic or not pips) + [unit_symbol(pip) for pip in pips]
+
+
+def unit_symbol(colors):
+    """The symbol for one mana of any of these colors; * stands for three or more."""
+    found = [c for c in COLORS + "C" if c in colors]
+    return found[0] if len(found) == 1 else f"({'/'.join(found)})" if len(found) == 2 else "*"
 
 
 def can_pay(cost, units):

@@ -32,11 +32,11 @@ def replay(path):
                     on_stack.add(o["instanceId"])
                     card = game.db.card(o["grpId"])
                     if card and card.instant and last:
-                        names = {c.name for c, _ in last["maybe"]} | {c.name for _, c in last["sure"]}
+                        names = {c.name for c, *_ in last["maybe"]} | {c.name for _, c in last["sure"]}
                         if card.name in names:
                             hits += 1
                         else:
-                            misses.append((card.name, card.cost, f"mana {last['mana']}", state["gameStateId"]))
+                            misses.append((card.name, card.cost, f"mana {len(last['mana'])}", state["gameStateId"]))
                 if game.active():
                     last = game.view()
     print(f"{path}\n  listed before cast: {hits}, missed: {len(misses)}")
@@ -46,10 +46,10 @@ def replay(path):
 
 def demo():
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # tkinter would swallow Ctrl+C
-    lines = ["Opponent: 3 open mana, 4 cards in hand", "", "ON BOARD / KNOWN",
-             "Pinger (battlefield): {T}: Pinger deals 1 damage to any target.", "", "POSSIBLE IN HAND"]
+    lines = ["Opponent: 3 open mana, 4 cards in hand", "", "On board or known",
+             "Pinger (battlefield): {T}: Pinger deals 1 damage to any target.", "", "Could be in hand, by mana needed"]
     lines += [f"Sample Instant {n}" + ("  (if discounted)" if n % 4 == 0 else "") for n in range(1, 16)]
-    lines += ["", "LEFT IN YOUR DECK (33)", *(f" 1 Sample Card {n}" for n in range(1, 17)), "17 Mountain"]
+    lines += ["", "Left in your deck (33)", *(f" 1 Sample Card {n}" for n in range(1, 17)), "17 Mountain"]
     run_overlay([(line, None) for line in lines])
 
 

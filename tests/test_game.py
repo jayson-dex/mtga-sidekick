@@ -40,13 +40,13 @@ def test_cards_left_in_library():
                                "objectInstanceIds": [o[0] for o in objs]} for n, objs in zones.items()],
                     "gameObjects": [{"instanceId": i, "grpId": g, "ownerSeatId": s, "type": f"GameObjectType_{t}"}
                                     for n, objs in zones.items() for i, g, s, t in objs if g]})
-        return [t for t, _ in render_deck(game)][1:]
+        return [t if isinstance(t, str) else f"{t.lead:>2} {t.name}" for t, _ in render_deck(game)][1:]
 
     library = [(i, None, 1, "") for i in range(10, 15)]
-    assert play(True, Library=library) == ["LEFT IN YOUR DECK (5)", " 2 Bear", " 1 Day", " 2 Island"]
+    assert play(True, Library=library) == ["Left in your deck (5)", " 2 Bear", " 1 Day", " 2 Island"]
     # Drawing the Bear and the other Island's art
     assert play(Library=library[2:], Hand=[(20, 3, 1, "Card"), (21, 2, 1, "Card")]) == [
-        "LEFT IN YOUR DECK (3)", " 1 Bear", " 1 Day", " 1 Island"]
+        "Left in your deck (3)", " 1 Bear", " 1 Day", " 1 Island"]
     # The Bear is cast under a new id: counted once. Tokens, the opponent's and sideboard cards don't count.
     assert play(Hand=[(21, 2, 1, "Card")], Limbo=[(20, 3, 1, "Card")], Sideboard=[(40, 4, 1, "Card")], Battlefield=[
         (22, 3, 1, "Card"), (30, 3, 1, "Token"), (31, 1, 2, "Card")])[1:] == [" 1 Bear", " 1 Day", " 1 Island"]
