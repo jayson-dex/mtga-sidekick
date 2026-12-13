@@ -9,7 +9,7 @@ def render_pack(game):
     rows = [(rates.get(c.name.split(" // ")[0]), c) for c in map(game.db.card, grps) if c]
     rows.sort(key=lambda row: -(row[0] or 0))
     out = [(f"Pack {pack}, pick {pick}", None),
-           ("Win rates when drawn: data from 17Lands (17lands.com/public_datasets)", None), ("", None)]
+           ("Win rates when drawn: data from 17Lands", None), ("", None)]
     if game.stats and game.stats.note:
         out += [(game.stats.note, None), ("", None)]
     for rate, card in rows:
