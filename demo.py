@@ -1,0 +1,134 @@
+"""Try the overlay without Arena running: shows a made-up draft pack or game, different on every start.
+
+demo.py draft [SET]     pack 1, pick 1
+demo.py game [SET]      a game in which the opponent has mana open
+
+Arena must be installed, its card database is used. SET is a set code like TDM.
+"""
+import ctypes
+import json
+import os
+import random
+import sys
+import tempfile
+
+from sidekick import window
+from sidekick.cards import CardDB
+from sidekick.mana import COLORS, parse_cost
+
+CREATURE = "2"
+BASICS = dict(zip(COLORS, ("Plains", "Island", "Swamp", "Mountain", "Forest")))
+ADD_MANA = dict(zip(COLORS, range(1001, 1006)))  # ability ids of the basics' "{T}: Add ..."
+MANA = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"}
+ME, OPPONENT = 1, 2
+
+
+def draft(db, code):
+    """Log lines that offer the first pack of a draft."""
+    grps = list({c.grp for c in db.pool(code).values()})
+    pack = random.sample(grps, min(14, len(grps)))
+    return [f'Draft.Notify {{"SelfPick":1,"SelfPack":1,"PackCards":"{",".join(map(str, pack))}"}}']
+
+
+def mana_cost(text):
+    generic, pips = parse_cost(text)
+    cost = [{"color": [f"ManaColor_{MANA[c]}" for c in sorted(pip)], "count": 1} for pip in pips]
+    return cost + ([{"color": ["ManaColor_Generic"], "count": generic}] if generic else [])
+
+
+def activated(db, grp):
+    """(id, mana cost) of a permanent's activated abilities, without mana abilities."""
+    ids = db.query("select AbilityIds from Cards where GrpId=?", (grp,))[0][0]
+    for aid in (int(a.split(":")[0]) for a in ids.split(",") if a):
+        head, colon, effect = db.ability(aid)[0].partition(":")
+        if head.startswith("{o") and colon and "Add " not in effect and "this card" not in head:
+            yield aid, db.query("select OldSchoolManaText from Abilities where Id=?", (aid,))[0][0] or ""
+
+
+def game(db, code):
+    """Log lines of a running game in which the opponent has at least one untapped land."""
+    pool = list(db.pool(code).values())
+    basics = {}
+    for color, name in BASICS.items():
+        rows = db.query("select GrpId from Cards join Localizations_enUS on LocId=TitleId where Loc=? limit 1", (name,))
+        if rows:
+            basics[color] = rows[0][0]
+    objects, actions, zones = [], [], {}
+
+    def add(zone, owner, grp=None, **more):
+        """Put a card in a zone; without a grp it is face down."""
+        iid = 100 + sum(map(len, zones.values()))
+        zones.setdefault((zone, owner), []).append(iid)
+        if grp:
+            objects.append({"instanceId": iid, "grpId": grp, "type": "GameObjectType_Card", "ownerSeatId": owner,
+                            "zoneId": zone + 10 * owner, **more})
+        return iid
+
+    def act(iid, kind, ability, cost=()):
+        actions.append({"seatId": OPPONENT, "action": {"instanceId": iid, "actionType": f"ActionType_{kind}",
+                                                       "abilityGrpId": ability, "manaCost": list(cost)}})
+
+    def playable(colors):
+        return [c for c in pool if c.colors <= set(colors)]
+
+    battlefield, hand, library = 1, 2, 3
+
+    colors = random.sample(list(basics), min(2, len(basics)))
+    lands = random.randint(2, 7)
+    untapped = random.randint(1, lands)
+    for n in range(lands):
+        color = colors[n % len(colors)]
+        iid = add(battlefield, OPPONENT, basics[color], isTapped=n >= untapped)
+        if n < untapped:
+            act(iid, "Activate_Mana", ADD_MANA[color])
+    creatures = [c for c in playable(colors) if CREATURE in c.types]
+    for card in random.sample(creatures, min(random.randint(1, 3), len(creatures))):
+        iid = add(battlefield, OPPONENT, card.grp, cardTypes=["CardType_Creature"])
+        for ability, cost in activated(db, card.grp):
+            act(iid, "Activate", ability, mana_cost(cost))
+    for _ in range(random.randint(1, 7)):
+        add(hand, OPPONENT)
+
+    colors = random.sample(list(basics), min(2, len(basics)))
+    deck = [c.grp for c in random.choices(playable(colors), k=23)]
+    deck += [basics[colors[n % len(colors)]] for n in range(17)]
+    random.shuffle(deck)
+    for grp in deck[:7]:
+        add(hand, ME, grp)
+    for _ in deck[7:]:
+        add(library, ME)
+
+    names = {battlefield: "Battlefield", hand: "Hand", library: "Library"}
+    state = {"type": "GameStateType_Full", "gameObjects": objects, "actions": actions, "zones": [
+        {"zoneId": zone + 10 * owner, "type": f"ZoneType_{names[zone]}", "ownerSeatId": owner, "objectInstanceIds": ids}
+        for (zone, owner), ids in zones.items()]}
+    messages = [{"type": "GREMessageType_ConnectResp", "systemSeatIds": [ME], "deckCards": deck},
+                {"type": "GREMessageType_GameStateMessage", "gameStateMessage": state}]
+    return [f'matchGameRoomStateChangedEvent {{"eventId": "PremierDraft_{code}_20260101"}}',
+            json.dumps({"greToClientEvent": {"greToClientMessages": messages}})]
+
+
+SCENARIOS = {"draft": draft, "game": game}
+
+
+def main(scenario, code="TDM"):
+    db = CardDB(window.LOG)
+    if not db.pool(code):
+        sys.exit(f"Arena has no cards of set {code}")
+    with open(window.LOG, encoding="utf-8", errors="replace") as f:
+        install = next(line for line in f if "Mono path[0]" in line)
+    with tempfile.TemporaryDirectory() as folder:
+        window.LOG = os.path.join(folder, "Player.log")
+        with open(window.LOG, "w", encoding="utf-8") as f:
+            f.write("\n".join([install.strip(), *SCENARIOS[scenario](db, code)]) + "\n")
+        # Pretend Arena is the active window and no other overlay is running.
+        ctypes.windll.user32.FindWindowW = lambda *_: 1
+        ctypes.windll.user32.GetForegroundWindow = lambda: 1
+        ctypes.windll.kernel32.GetLastError = lambda: 0
+        window.run_overlay()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3) or sys.argv[1] not in SCENARIOS:
+        sys.exit(__doc__)
+    main(sys.argv[1], *map(str.upper, sys.argv[2:]))

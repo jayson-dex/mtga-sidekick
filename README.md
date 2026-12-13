@@ -40,6 +40,8 @@ Local builds have no version and never update themselves.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
 
 `python overlay.py --demo` shows a made-up list without Arena, to try the window.
+`python demo.py draft` (random first pick) and `python demo.py game` (random game, opponent has open mana) run
+the whole overlay without Arena running. Add a set code to change the set: `python demo.py game FDN`.
 `python -m pytest` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
 
 ## Limits
