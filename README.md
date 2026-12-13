@@ -19,7 +19,7 @@ It updates itself: new releases install in the background while Arena is closed.
 Uninstall under Windows Settings > Apps.
 
 ## Build
-Install Python 3.11+, `pip install pyinstaller pillow truststore` and Inno Setup 6, then run `build.bat`.
+Install Python 3.11+, `pip install pyinstaller pillow truststore pytest` and Inno Setup 6, then run `build.bat`.
 It runs the tests and writes `dist/MTGA-Sidekick-Setup.exe`.
 
 ## Release
@@ -39,7 +39,7 @@ Local builds have no version and never update themselves.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
 
-`python -m tests.test_overlay` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
+`python -m pytest` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
 
 ## Limits
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.
