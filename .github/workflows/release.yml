@@ -26,4 +26,4 @@ jobs:
           echo "VERSION = \"$VERSION\"" > sidekick/__init__.py
           ./build.bat
       - name: Publish
-        run: gh release create "$GITHUB_REF_NAME" dist/MTGA-Overlay-Setup.exe --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/MTGA-Sidekick-Setup.exe --verify-tag --generate-notes

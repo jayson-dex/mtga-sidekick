@@ -1,4 +1,4 @@
-# MTGA Overlay
+# MTGA Sidekick
 
 Overlay for Magic: The Gathering Arena Limited (Windows).
 
@@ -10,7 +10,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
   Below that are the cards that can still be in your library: your deck minus every card of yours seen elsewhere.
 
 ## Install
-1. Run `MTGA-Overlay-Setup.exe`. It starts with Windows and shows itself whenever you are in Arena.
+1. Run `MTGA-Sidekick-Setup.exe`. It starts with Windows and shows itself whenever you are in Arena.
 2. In Arena, turn on Options > Account > Detailed Logs (Plugin Support) and restart Arena.
 3. Run Arena windowed or borderless.
 
@@ -20,7 +20,7 @@ Uninstall under Windows Settings > Apps.
 
 ## Build
 Install Python 3.11+, `pip install pyinstaller pillow` and Inno Setup 6, then run `build.bat`.
-It runs the tests and writes `dist/MTGA-Overlay-Setup.exe`.
+It runs the tests and writes `dist/MTGA-Sidekick-Setup.exe`.
 
 ## Release
 Push a version tag:
@@ -48,7 +48,7 @@ Local builds have no version and never update themselves.
 
 It only reads Arena's log and card database, and connects only to 17Lands' data
 server (win rates), Scryfall (card images) and GitHub (updates).
-Errors are written to `%LOCALAPPDATA%\MTGA Overlay\error.log`.
+Errors are written to `%LOCALAPPDATA%\MTGA Sidekick\error.log`.
 
 Not affiliated with or endorsed by 17Lands or Scryfall. Unofficial Fan Content permitted under the Fan Content
 Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of

@@ -15,7 +15,7 @@ from collections import Counter
 
 from sidekick import VERSION
 
-DATA = os.path.expandvars(r"%LOCALAPPDATA%\MTGA Overlay")
+DATA = os.path.expandvars(r"%LOCALAPPDATA%\MTGA Sidekick")
 GAME_DATA = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{}.{}.csv.gz"
 CARD_IMAGE = "https://api.scryfall.com/cards/arena/{}?format=image&version=normal"
 RELEASES = "https://api.github.com/repos/jayson-dex/mtga-sidekick/releases/latest"
@@ -79,7 +79,7 @@ class Stats:
         """-> (rates, last modified), or None if there is no data or the cache is current"""
         for event in ("PremierDraftCombined", "PremierDraft"):
             request = urllib.request.Request(
-                GAME_DATA.format(self.set_code, event), headers={"User-Agent": "mtga-overlay"})
+                GAME_DATA.format(self.set_code, event), headers={"User-Agent": "mtga-sidekick"})
             if cached:
                 request.add_header("If-Modified-Since", email.utils.formatdate(cached, usegmt=True))
             try:
@@ -113,7 +113,7 @@ class Images:
     def load(self, grp, path):
         try:
             request = urllib.request.Request(
-                CARD_IMAGE.format(grp), headers={"User-Agent": "mtga-overlay", "Accept": "*/*"})
+                CARD_IMAGE.format(grp), headers={"User-Agent": "mtga-sidekick", "Accept": "*/*"})
             with urllib.request.urlopen(request, timeout=15) as reply:
                 data = reply.read()
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -151,12 +151,12 @@ class Updater:
 
     def download(self):
         """-> path of the installer, or None if this is the latest version"""
-        headers = {"User-Agent": "mtga-overlay"}
+        headers = {"User-Agent": "mtga-sidekick"}
         with urllib.request.urlopen(urllib.request.Request(RELEASES, headers=headers), timeout=15) as reply:
             release = json.load(reply)
         if not newer(release["tag_name"], VERSION):
             return None
-        asset = next(a for a in release["assets"] if a["name"] == "MTGA-Overlay-Setup.exe")
+        asset = next(a for a in release["assets"] if a["name"] == "MTGA-Sidekick-Setup.exe")
         with urllib.request.urlopen(
                 urllib.request.Request(asset["browser_download_url"], headers=headers), timeout=60) as reply:
             data = reply.read()

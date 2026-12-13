@@ -37,7 +37,7 @@ def run_overlay():
     from PIL import Image, ImageTk
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
-    kernel32.CreateMutexW(None, False, "MTGA Overlay")  # held until this process ends
+    kernel32.CreateMutexW(None, False, "MTGA Sidekick")  # held until this process ends
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         return
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -50,7 +50,7 @@ def run_overlay():
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         w.attributes("-alpha", 1 if w is preview else 0.85)
-    handle = tk.Label(bar, text="MTGA overlay - drag me, right-click to fold",
+    handle = tk.Label(bar, text="MTGA Sidekick - drag me, right-click to fold",
                       bg="#444", fg="white", font=("Segoe UI", 9), padx=8)
     handle.pack(fill="both")
     body.configure(bg="#111", padx=8, pady=6)
