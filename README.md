@@ -1,0 +1,33 @@
+# MTGA Overlay
+
+Overlay for Magic: The Gathering Arena Limited (Windows).
+
+- **Draft:** shows each card's win rate when drawn. Win rates are calculated from
+  [17Lands public game data](https://www.17lands.com/public_datasets) (CC BY 4.0).
+- **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
+  and every instant or flash card of the set they could be holding.
+
+## Install
+1. Run `MTGA-Overlay-Setup.exe`. It starts with Windows and shows itself whenever you are in Arena.
+2. In Arena, turn on Options > Account > Detailed Logs (Plugin Support) and restart Arena.
+3. Run Arena windowed or borderless.
+
+Point at a card name to see the card. Drag the grey bar to move the overlay. Right-click the bar to hide it until Arena's next start.
+Uninstall under Windows Settings > Apps.
+
+## Build
+Install Python 3.11+, `pip install pyinstaller pillow` and Inno Setup 6, then run `build.bat`.
+It runs the tests and writes `dist/MTGA-Overlay-Setup.exe`.
+
+## Limits
+- 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.
+- In Premier Draft, the first pack may not show.
+- Convoke, free spells and mana filter lands are not counted, so an empty list is no guarantee.
+
+It only reads Arena's log and card database, and connects only to 17Lands' data
+server (win rates) and Scryfall (card images).
+Errors are written to `%LOCALAPPDATA%\MTGA Overlay\error.log`.
+
+Not affiliated with or endorsed by 17Lands or Scryfall. Unofficial Fan Content permitted under the Fan Content
+Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of
+Wizards of the Coast. ©Wizards of the Coast LLC.
