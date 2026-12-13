@@ -52,7 +52,9 @@ def run_overlay():
         w.attributes("-alpha", 1 if w is preview else 0.85)
     handle = tk.Label(bar, text="MTGA Sidekick - drag me, right-click to fold",
                       bg="#444", fg="white", font=("Segoe UI", 9), padx=8)
-    handle.pack(fill="both")
+    handle.pack(side="left", fill="both", expand=True)
+    notice = tk.Label(bar, text="Update ready - click to restart", bg="#1b5e20", fg="white",
+                      font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")  # packed once there is an update
     body.configure(bg="#111", padx=8, pady=6)
     picture = tk.Label(preview, bd=0)
     picture.pack()
@@ -77,6 +79,7 @@ def run_overlay():
     handle.bind("<Button-1>", lambda e: grab.update(x=e.x, y=e.y))
     handle.bind("<B1-Motion>", lambda e: place(e.x_root - grab["x"], e.y_root - grab["y"]))
     handle.bind("<Button-3>", lambda e: fold())
+    notice.bind("<Button-1>", lambda e: restart())
     place(20, 120)
 
     bar.update()
@@ -139,6 +142,16 @@ def run_overlay():
         folded = not folded
         show(shown)
 
+    def restart():
+        """Install the update. The overlay reads Arena's log from the start again, so it picks up a running game."""
+        notice.pack_forget()
+        try:
+            updater.install()
+        except OSError:
+            log_error()
+        else:
+            sys.exit()
+
     def update():
         nonlocal game, tail
         arena = user32.FindWindowW("UnityWndClass", "MTGA")
@@ -146,10 +159,11 @@ def run_overlay():
             game = None
             if shown:
                 show(False)
-            if updater.setup:  # never during a game
-                updater.install()
-                sys.exit()
+            if updater.setup:  # during a game only when asked to
+                restart()
             return 2000
+        if updater.setup and not notice.winfo_manager():
+            notice.pack(side="right", fill="y")
         active = user32.GetForegroundWindow() in (arena, bar_hwnd, body_hwnd)
         if shown != active:
             show(active)

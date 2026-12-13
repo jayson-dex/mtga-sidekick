@@ -15,7 +15,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 3. Run Arena windowed or borderless.
 
 Point at a card name to see the card. Drag the grey bar to move the overlay. Right-click the bar to fold the overlay down to its title, and again to unfold it.
-It updates itself: new releases install in the background while Arena is closed.
+It updates itself: new releases install in the background while Arena is closed. During a game, click "Update ready" in the bar to update right away.
 Uninstall under Windows Settings > Apps.
 
 ## Build
