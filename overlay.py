@@ -2,11 +2,13 @@
 
 overlay.py                  runs in the background, shows itself while Arena is the active window
 overlay.py --replay LOG     check the instant list against what opponents really cast in LOG
+overlay.py --demo           show a made-up list without Arena, to try the window; Ctrl+C ends it
 
 Only reads Arena's log and card database. Win rates are computed from 17Lands' public game data
 (CC BY 4.0, https://www.17lands.com/public_datasets), downloaded once per set.
 Card images come from Scryfall when the mouse rests on a card name.
 """
+import signal
 import sys
 
 from sidekick.cards import CardDB
@@ -42,8 +44,19 @@ def replay(path):
         print("  MISSED", *m)
 
 
+def demo():
+    signal.signal(signal.SIGINT, signal.SIG_DFL)  # tkinter would swallow Ctrl+C
+    lines = ["Opponent: 3 open mana, 4 cards in hand", "", "ON BOARD / KNOWN",
+             "Pinger (battlefield): {T}: Pinger deals 1 damage to any target.", "", "POSSIBLE IN HAND"]
+    lines += [f"Sample Instant {n}" + ("  (if discounted)" if n % 4 == 0 else "") for n in range(1, 16)]
+    lines += ["", "LEFT IN YOUR DECK (33)", *(f" 1 Sample Card {n}" for n in range(1, 17)), "17 Mountain"]
+    run_overlay([(line, None) for line in lines])
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--replay":
         replay(sys.argv[2])
+    elif sys.argv[1:] == ["--demo"]:
+        demo()
     else:
         run_overlay()

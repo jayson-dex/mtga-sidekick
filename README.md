@@ -14,7 +14,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 2. In Arena, turn on Options > Account > Detailed Logs (Plugin Support) and restart Arena.
 3. Run Arena windowed or borderless.
 
-Point at a card name to see the card. Drag the grey bar to move the overlay. Right-click the bar to fold the overlay down to its title, and again to unfold it.
+Point at a card name to see the card. Drag the grey bar to move the overlay, and its edges or corners to resize it. The slider in the bar sets the text size. If the list doesn't fit, scroll the mouse wheel over it. Right-click the bar to fold the overlay down to its title, and again to unfold it.
 It updates itself: new releases install in the background while Arena is closed. During a game, click "Update ready" in the bar to update right away.
 Uninstall under Windows Settings > Apps.
 
@@ -39,6 +39,7 @@ Local builds have no version and never update themselves.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
 
+`python overlay.py --demo` shows a made-up list without Arena, to try the window.
 `python -m pytest` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
 
 ## Limits
