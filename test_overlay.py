@@ -2,7 +2,7 @@ import gzip
 import io
 
 import overlay
-from overlay import can_pay, parse_cost, parse_pack, produced, win_rates
+from overlay import can_pay, hand_abilities, parse_cost, parse_pack, produced, win_rates
 
 W, U, R, ANY = {"W"}, {"U"}, {"R"}, set("WUBRG")
 
@@ -19,6 +19,14 @@ assert not can_pay((0, [U, U]), [ANY, W])
 assert produced("{oT}: Add {oU} or {oR}.") == [{"U", "R"}]
 assert produced("{oT}: Add {oC}{oC}.") == [{"C"}, {"C"}]
 assert produced("{oT}: Add one mana of any color.") == [ANY]
+
+# Abilities used by discarding the card
+shrink = "{o2oB}, Discard this card: Target creature gets -4/-4 until end of turn."
+assert hand_abilities({1: "Flying", 2: shrink}) == {2: shrink}
+assert hand_abilities({1: "Basic landcycling {o2}"}) == {}  # only fetches a land
+assert hand_abilities({1: "Cycling {o2}", 2: "When you cycle CARDNAME, draw a card."}) == {
+    1: "Cycling {o2}. When you cycle CARDNAME, draw a card."}
+assert hand_abilities({1: "{oT}, Discard a card: Draw a card."}) == {}
 
 # Draft messages, in the format other open-source trackers test against.
 human = ('[UnityCrossThreadLogger]Draft.Notify {"draftId":"x","SelfPick":2,"SelfPack":1,'

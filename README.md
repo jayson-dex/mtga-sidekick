@@ -5,7 +5,8 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 - **Draft:** shows each card's win rate when drawn. Win rates are calculated from
   [17Lands public game data](https://www.17lands.com/public_datasets) (CC BY 4.0).
 - **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
-  and every instant or flash card of the set they could be holding.
+  and every instant, flash card or discard/cycling effect of the set they could be holding.
+  Cycling that only draws a card or fetches a land is left out.
 
 ## Install
 1. Run `MTGA-Overlay-Setup.exe`. It starts with Windows and shows itself whenever you are in Arena.

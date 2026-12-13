@@ -36,7 +36,8 @@ INSTANT, LAND, FLASH, HASTE = "4", "5", "7", 9
 SORCERY_SPEED = re.compile(
     r"as a sorcery|^(Station|Equip|Reconfigure|Saddle|Level up|Unearth|Embalm|Eternalize|Encore|Scavenge|Outlast)\b", re.I)
 
-Card = namedtuple("Card", "grp name types colors cost instant discount")
+# hand: [(cost, text)] of abilities activated by discarding the card
+Card = namedtuple("Card", "grp name types colors cost instant discount hand")
 
 
 # ---------- mana ----------
@@ -81,6 +82,18 @@ def produced(text):
     if len(runs) > 1:  # "{oU} or {oR}"
         return [set(re.findall(r"[WUBRGC]", "".join(runs)))]
     return [{c} for c in re.findall(r"[WUBRGC]", runs[0])]
+
+
+def hand_abilities(texts):
+    """{id: rules text} of one card -> {id: text} of those used by discarding it. Plain cycling is left out."""
+    cycled = " ".join(t for t in texts.values() if re.match(r"When you cycle (CARDNAME|this card)", t))
+    out = {}
+    for aid, text in texts.items():
+        if re.search(r"discard (CARDNAME|this card)\b[^:\"]*:", text, re.I):
+            out[aid] = text
+        elif cycled and re.match(r"[\w ]*cycling\b", text, re.I):
+            out[aid] = f"{text}. {cycled}"
+    return out
 
 
 # ---------- card data ----------
@@ -130,13 +143,15 @@ class CardDB:
                 m = re.search(r"This spell costs \{o(\w+)\} less to cast( for each)?", self.ability(int(a))[0])
                 if m:
                     discount = cost[0] if m[2] or not m[1].isdigit() else int(m[1])
+            hand = [(parse_cost(self.query("select OldSchoolManaText from Abilities where Id=?", (a,))[0][0] or ""), text)
+                    for a, text in hand_abilities({int(a): self.ability(int(a))[0] for a in ids}).items()]
             self.cards[grp] = Card(
                 grp, self.loc(title), types, {COLORS[int(c) - 1] for c in colors.split(",") if c},
-                cost, INSTANT in types or FLASH in ids, discount)
+                cost, INSTANT in types or FLASH in ids, discount, hand)
         return self.cards[grp]
 
     def pool(self, set_code):
-        """Nonland cards of a set by name."""
+        """Cards of a set by name, without lands that only tap for mana or the like."""
         rows = self.query(
             "select GrpId from Cards where ExpansionCode=? and IsToken=0 and IsPrimaryCard=1", (set_code,))
         cards = {c.name: c for c in (self.card(r[0]) for r in rows)}
@@ -148,7 +163,7 @@ class CardDB:
             half = self.card(grp)
             if half.instant and whole:
                 cards.setdefault(half.name, half._replace(grp=int(whole.split(",")[0])))
-        return {n: c for n, c in cards.items() if LAND not in c.types}
+        return {n: c for n, c in cards.items() if LAND not in c.types or c.hand}
 
     def set_of(self, grps):
         """The set most of these cards belong to."""
@@ -372,6 +387,11 @@ class Game:
                 and HASTE not in [u["grpId"] for u in obj.get("uniqueAbilities", [])])
         return not obj.get("isTapped") and not sick
 
+    def fast(self, ability_text):
+        """Can the opponent activate this at instant speed now?"""
+        return (not SORCERY_SPEED.search(ability_text)
+                and not ("only during your turn" in ability_text and self.turn_of == self.me))
+
     def mana(self):
         """Instance id -> color sets it can produce now."""
         sources = {}
@@ -392,7 +412,7 @@ class Game:
         return sources
 
     def view(self):
-        """-> dict with mana (int), sure [(text, card)], maybe [(card, cost note)]"""
+        """-> dict with mana (int), sure [(text, card)], maybe [(card, note)]"""
         sources = self.mana()
         units = [u for s in sources.values() for u in s]
         sure = {}  # text -> card; the same play from two copies is listed once
@@ -407,8 +427,7 @@ class Game:
                     ok, own_units = card.instant, units
                 else:
                     head = text.split(":")[0]
-                    ok = (not loyalty and not SORCERY_SPEED.search(text) and self.usable(obj, text)
-                          and not ("only during your turn" in text and self.turn_of == self.me))
+                    ok = not loyalty and self.fast(text) and self.usable(obj, text)
                     spent = "{oT}" in head or "Sacrifice CARDNAME" in head
                     own_units = [u for i, s in sources.items()
                                  if not (spent and i == obj["instanceId"]) for u in s]
@@ -422,10 +441,17 @@ class Game:
         sure.update({f"{c.name} (in hand)": c for c in known
                      if c and c.instant and can_pay(c.cost, units)})
 
+        sure.update({f"{c.name} (hand): {readable(text, c.name)}": c for c in known if c
+                     for cost, text in c.hand if self.fast(text) and can_pay(cost, units)})
+
         hidden = len(hand) - len(known)
         maybe = []
         for c in self.pool.values():
-            if not hidden or not c.instant:
+            if not hidden:
+                continue
+            maybe += [(c, readable(text, c.name)) for cost, text in c.hand
+                      if self.fast(text) and can_pay(cost, units)]
+            if not c.instant:
                 continue
             note = ""
             if not can_pay(c.cost, units):
@@ -492,6 +518,10 @@ def render_pack(game):
     return out
 
 
+def shorten(text):
+    return text if len(text) < 90 else text[:87] + "..."
+
+
 def render(game):
     """The overlay's lines as (text, card or None)."""
     if game.logs_off:
@@ -505,12 +535,12 @@ def render(game):
     out = [(f"Opponent: {v['mana']} open mana, {v['hand']} cards in hand", None)]
     if v["sure"]:
         out += [("", None), ("ON BOARD / KNOWN", None)]
-        out += [(t if len(t) < 90 else t[:87] + "...", card) for t, card in v["sure"]]
+        out += [(shorten(t), card) for t, card in v["sure"]]
     if not game.set_code:
         out += [("", None), ("Not a Limited event: hand guesses off", None)]
     elif v["maybe"]:
         out += [("", None), ("POSSIBLE IN HAND", None)]
-        out += [(card.name + (f"  ({note})" if note else ""), card) for card, note in v["maybe"]]
+        out += [(shorten(card.name + (f"  ({note})" if note else "")), card) for card, note in v["maybe"]]
     elif not v["sure"]:
         out += [("", None), ("Nothing found at this mana", None)]
     return out
