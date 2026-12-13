@@ -16,7 +16,7 @@ CloseApplications=force
 WizardStyle=modern
 
 [InstallDelete]
-; The app was called MTGA Overlay up to 0.0.1.
+; The app was called MTGA Overlay before 0.0.1.
 Type: files; Name: "{localappdata}\Programs\MTGA Overlay\MTGA Overlay.exe"
 Type: filesandordirs; Name: "{localappdata}\Programs\MTGA Overlay"
 Type: filesandordirs; Name: "{localappdata}\MTGA Overlay"
