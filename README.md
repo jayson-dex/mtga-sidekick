@@ -15,11 +15,21 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 3. Run Arena windowed or borderless.
 
 Point at a card name to see the card. Drag the grey bar to move the overlay. Right-click the bar to fold the overlay down to its title, and again to unfold it.
+It updates itself: new releases install in the background while Arena is closed.
 Uninstall under Windows Settings > Apps.
 
 ## Build
 Install Python 3.11+, `pip install pyinstaller pillow` and Inno Setup 6, then run `build.bat`.
 It runs the tests and writes `dist/MTGA-Overlay-Setup.exe`.
+
+## Release
+Push a version tag:
+```
+git tag v0.0.2
+git push origin main v0.0.2
+```
+GitHub Actions tests, builds and publishes the installer (about 5 minutes). Installed overlays pick it up within an hour.
+Local builds have no version and never update themselves.
 
 ## Code
 - `overlay.py`: start here. Opens the window, or runs the `--replay` check.
@@ -27,7 +37,7 @@ It runs the tests and writes `dist/MTGA-Overlay-Setup.exe`.
 - `sidekick/game.py`: draft and game state from Arena's log, and what the opponent can play.
 - `sidekick/render.py`: the text the overlay shows.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
-- `sidekick/downloads.py`: 17Lands win rates, Scryfall images, error log.
+- `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
 
 `python -m tests.test_overlay` runs the tests.
 
@@ -37,7 +47,7 @@ It runs the tests and writes `dist/MTGA-Overlay-Setup.exe`.
 - Convoke, free spells and mana filter lands are not counted, so an empty list is no guarantee.
 
 It only reads Arena's log and card database, and connects only to 17Lands' data
-server (win rates) and Scryfall (card images).
+server (win rates), Scryfall (card images) and GitHub (updates).
 Errors are written to `%LOCALAPPDATA%\MTGA Overlay\error.log`.
 
 Not affiliated with or endorsed by 17Lands or Scryfall. Unofficial Fan Content permitted under the Fan Content

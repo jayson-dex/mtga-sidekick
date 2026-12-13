@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from sidekick import downloads
 from sidekick.cards import Card, hand_abilities
-from sidekick.downloads import win_rates
+from sidekick.downloads import newer, win_rates
 from sidekick.game import Game, parse_deck, parse_pack
 from sidekick.mana import can_pay, parse_cost, produced
 from sidekick.render import render_deck
@@ -81,4 +81,5 @@ downloads.MIN_SAMPLE = 3
 dump = "won,opening_hand_A,drawn_A,opening_hand_B,drawn_B\nTrue,1,1,0,1\nFalse,0,1,0,0\n"
 rates = win_rates(io.BytesIO(gzip.compress(dump.encode())))
 assert list(rates) == ["A"] and round(rates["A"], 1) == 66.7
+assert newer("v0.0.10", "0.0.9") and newer("v0.1.0", "0.0.9") and not newer("v0.0.9", "0.0.9") and not newer("v0.0.9", "0.0.10")
 print("ok")

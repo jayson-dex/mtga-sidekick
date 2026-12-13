@@ -2,7 +2,7 @@
 [Setup]
 AppId={{6E0B7C52-3C0D-4B0E-9B57-6B8C1C6E7A41}
 AppName=MTGA Overlay
-AppVersion=1.0
+AppVersion={#Version}
 DefaultDirName={localappdata}\Programs\MTGA Overlay
 PrivilegesRequired=lowest
 DisableDirPage=yes

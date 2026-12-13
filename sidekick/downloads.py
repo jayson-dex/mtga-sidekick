@@ -1,19 +1,24 @@
-"""What comes from the internet, cached in DATA: 17Lands win rates and Scryfall card images."""
+"""What comes from the internet, cached in DATA: 17Lands win rates, Scryfall card images, overlay updates."""
 import csv
 import email.utils
 import gzip
 import io
 import json
 import os
+import subprocess
 import threading
+import time
 import traceback
 import urllib.error
 import urllib.request
 from collections import Counter
 
+from sidekick import VERSION
+
 DATA = os.path.expandvars(r"%LOCALAPPDATA%\MTGA Overlay")
 GAME_DATA = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{}.{}.csv.gz"
 CARD_IMAGE = "https://api.scryfall.com/cards/arena/{}?format=image&version=normal"
+RELEASES = "https://api.github.com/repos/jayson-dex/mtga-sidekick/releases/latest"
 MIN_SAMPLE = 500  # games in hand; below this a win rate is mostly noise
 
 
@@ -120,3 +125,51 @@ class Images:
             log_error()
         finally:
             self.busy = False
+
+
+def newer(tag, version):
+    """newer("v0.0.10", "0.0.9") -> True"""
+    return [int(n) for n in tag.lstrip("v").split(".")] > [int(n) for n in version.split(".")]
+
+
+class Updater:
+    """Looks for a newer GitHub release every hour and downloads its installer."""
+
+    def __init__(self):
+        self.setup = None  # path of the installer, once it is ready to run
+        if VERSION:
+            threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        while not self.setup:
+            try:
+                self.setup = self.download()
+            except Exception:  # a background thread has no one else to report to
+                log_error()
+            if not self.setup:
+                time.sleep(3600)
+
+    def download(self):
+        """-> path of the installer, or None if this is the latest version"""
+        headers = {"User-Agent": "mtga-overlay"}
+        with urllib.request.urlopen(urllib.request.Request(RELEASES, headers=headers), timeout=15) as reply:
+            release = json.load(reply)
+        if not newer(release["tag_name"], VERSION):
+            return None
+        asset = next(a for a in release["assets"] if a["name"] == "MTGA-Overlay-Setup.exe")
+        with urllib.request.urlopen(
+                urllib.request.Request(asset["browser_download_url"], headers=headers), timeout=60) as reply:
+            data = reply.read()
+        path = os.path.join(DATA, asset["name"])
+        os.makedirs(DATA, exist_ok=True)
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.replace(path + ".part", path)
+        return path
+
+    def install(self):
+        """Starts the installer, which starts the new overlay when done. The caller must exit."""
+        setup, self.setup = self.setup, None  # if it can't start, try again on the next launch
+        # Without the reset, the new overlay would take itself for a child process of this one.
+        subprocess.Popen([setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+                         env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})

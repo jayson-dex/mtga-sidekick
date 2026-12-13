@@ -1,9 +1,10 @@
 """The overlay window: follows Arena's log and draws on top of the game."""
 import os
 import sqlite3
+import sys
 
 from sidekick.cards import CardDB
-from sidekick.downloads import Images, log_error
+from sidekick.downloads import Images, Updater, log_error
 from sidekick.game import Game
 from sidekick.render import render
 
@@ -40,7 +41,7 @@ def run_overlay():
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         return
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    game, tail, shown, folded = None, None, False, False
+    game, tail, shown, folded, updater = None, None, False, False, Updater()
 
     bar = tk.Tk()  # drag handle; the text window below it lets clicks through to Arena
     body = tk.Toplevel(bar)
@@ -145,6 +146,9 @@ def run_overlay():
             game = None
             if shown:
                 show(False)
+            if updater.setup:  # never during a game
+                updater.install()
+                sys.exit()
             return 2000
         active = user32.GetForegroundWindow() in (arena, bar_hwnd, body_hwnd)
         if shown != active:
