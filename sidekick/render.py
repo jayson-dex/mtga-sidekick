@@ -1,7 +1,7 @@
 """Turns the state into the overlay's lines: (text, Rating or Row, card or None)."""
 from collections import namedtuple
 
-from sidekick.cards import LAND
+from sidekick.cards import CREATURE, LAND
 from sidekick.mana import COLORS, unit_symbol
 
 Rating = namedtuple("Rating", "rate gain best")  # win rate, points above the set's average (both None if unknown)
@@ -32,7 +32,12 @@ def render_deck(game):
         return []
     size, left = game.library()
     rows = sorted((cards[n] for n in left), key=lambda c: (LAND in c.types, c.cost[0] + len(c.cost[1]), c.name))
-    return [("", None), (f"Left in your deck ({size})", None)] + [
+    out = [("", None), (f"Left in your deck ({size})", None)]
+    if left:
+        land, creature = (100 * sum(left[c.name] for c in rows if kind in c.types) / sum(left.values())
+                          for kind in (LAND, CREATURE))
+        out.append((f"Next draw: {land:.0f}% land, {creature:.0f}% creature", None))
+    return out + [
         (Row(c.name, str(left[c.name]), symbols=c.symbols), c) for c in rows]
 
 

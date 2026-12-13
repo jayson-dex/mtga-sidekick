@@ -103,13 +103,14 @@ def run_overlay(demo=None):
     width, height, size = load_layout()
     box = (20, 120, width, height)
     font, small, pips = Font(bar, family="Bahnschrift"), Font(bar, family="Bahnschrift"), {}
-    slider = tk.Scale(title, from_=MIN_FONT, to=MAX_FONT, orient="horizontal", showvalue=False, length=90, width=10,
+    tools = tk.Frame(title, bg=EDGE_COLOR)  # only there while the mouse is on the title
+    slider = tk.Scale(tools, from_=MIN_FONT, to=MAX_FONT, orient="horizontal", showvalue=False, length=90, width=10,
                       bg="#888", troughcolor="#222", bd=0, highlightthickness=0, cursor="hand2")
     slider.set(size)
     slider.pack(side="right", padx=(0, CORNER))
-    tk.Label(title, text="Text size", bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).pack(side="right")
-    handle = tk.Label(title, text=f"MTGA Sidekick {VERSION or '(local build)'} - wheel scrolls, right-click folds",
-                      bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
+    tk.Label(tools, text="Text size", bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).pack(side="right")
+    NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
+    handle = tk.Label(title, text=NAME, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
     handle.pack(side="left", fill="both", expand=True)
     notice = tk.Label(title, text="Update ready - click to restart", bg="#1b5e20", fg="white",
                       font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")  # packed once there is an update
@@ -282,8 +283,22 @@ def run_overlay(demo=None):
             preview.update_idletasks()
         user32.ShowWindow(preview_hwnd, SW_SHOWNOACTIVATE if path else SW_HIDE)
 
+    def show_tools():
+        if user32.GetAsyncKeyState(1) & 0x8000:  # mouse button held: the slider may be in use
+            return
+        x, y = bar.winfo_pointerxy()
+        on = (shown and 0 <= x - title.winfo_rootx() < title.winfo_width()
+              and 0 <= y - title.winfo_rooty() < title.winfo_height())
+        if on and not tools.winfo_manager():
+            handle.configure(text=NAME + " - wheel scrolls, right-click folds")
+            tools.pack(side="right", before=handle)
+        elif not on and tools.winfo_manager():
+            handle.configure(text=NAME)
+            tools.pack_forget()
+
     def hover_tick():
         try:
+            show_tools()
             take_wheel()
             hover()
         except Exception:

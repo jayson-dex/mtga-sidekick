@@ -40,7 +40,8 @@ def test_cards_left_in_library():
                                "objectInstanceIds": [o[0] for o in objs]} for n, objs in zones.items()],
                     "gameObjects": [{"instanceId": i, "grpId": g, "ownerSeatId": s, "type": f"GameObjectType_{t}"}
                                     for n, objs in zones.items() for i, g, s, t in objs if g]})
-        return [t if isinstance(t, str) else f"{t.lead:>2} {t.name}" for t, _ in render_deck(game)][1:]
+        lines = [t if isinstance(t, str) else f"{t.lead:>2} {t.name}" for t, _ in render_deck(game)]
+        return [line for line in lines if line and not line.startswith("Next draw")]
 
     library = [(i, None, 1, "") for i in range(10, 15)]
     assert play(True, Library=library) == ["Left in your deck (5)", " 2 Bear", " 1 Day", " 2 Island"]

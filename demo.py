@@ -14,10 +14,9 @@ import sys
 import tempfile
 
 from sidekick import window
-from sidekick.cards import CardDB
+from sidekick.cards import CREATURE, CardDB
 from sidekick.mana import COLORS, parse_cost
 
-CREATURE = "2"
 BASICS = dict(zip(COLORS, ("Plains", "Island", "Swamp", "Mountain", "Forest")))
 ADD_MANA = dict(zip(COLORS, range(1001, 1006)))  # ability ids of the basics' "{T}: Add ..."
 MANA = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"}

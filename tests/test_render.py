@@ -48,4 +48,5 @@ def test_deck(game, opponent):
     game.deck = [103, 103, 101, 104]
     lines = [t for t, _ in render(game)]
     assert lines[lines.index("Left in your deck (0)") + 1:] == [
+        "Next draw: 50% land, 25% creature",
         Row("Bolt", "1", symbols=["R"]), Row("Ogre", "1", symbols=["2", "R"]), Row("Mountain", "2", symbols=[])]
