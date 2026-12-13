@@ -1,4 +1,5 @@
-# Push a tag like v0.0.2 to build the installer and publish it. Installed overlays then update themselves.
+# Run towncrier first (see README), then push a tag like v0.0.2 to build the installer and publish it.
+# Installed overlays then update themselves.
 name: Release
 on:
   push:
@@ -15,6 +16,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: Release notes
+        run: |
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## / { on = $2 == version } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "::error::CHANGELOG.md has no $GITHUB_REF_NAME, run towncrier build first"; exit 1; }
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -26,4 +31,4 @@ jobs:
           echo "VERSION = \"$VERSION\"" > sidekick/__init__.py
           ./build.bat
       - name: Publish
-        run: gh release create "$GITHUB_REF_NAME" dist/MTGA-Sidekick-Setup.exe --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/MTGA-Sidekick-Setup.exe --verify-tag --notes-file notes.md

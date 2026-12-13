@@ -6,6 +6,7 @@ import sys
 
 from sidekick import VERSION, downloads
 from sidekick.cards import CardDB
+from sidekick.changelog import mark_seen, whats_new
 from sidekick.downloads import Images, Updater, log_error
 from sidekick.game import Game
 from sidekick.render import render
@@ -84,6 +85,7 @@ def run_overlay(demo=None):
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS and not demo:
         return
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    news = whats_new()  # first, because the updater may create DATA
     game, tail, shown, folded, updater = None, None, False, False, Updater()
 
     bar = tk.Tk()  # title and edges around a hole
@@ -114,6 +116,10 @@ def run_overlay(demo=None):
     handle.pack(side="left", fill="both", expand=True)
     notice = tk.Label(title, text="Update ready - click to restart", bg="#1b5e20", fg="white",
                       font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")  # packed once there is an update
+    news_button = tk.Label(title, text="What's new - click to close", bg="#0D47A1", fg="white",
+                           font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")
+    if news:
+        news_button.pack(side="right", fill="y")
     body.configure(bg=PANEL)
     content, scrolled = tk.Frame(body, bg=PANEL), 0
     picture = tk.Label(preview, bd=0)
@@ -163,13 +169,13 @@ def run_overlay(demo=None):
                 label.configure(wraplength=wrap())
 
     def side(e):
-        if folded or e.widget in (slider, notice):
+        if folded or e.widget in (slider, notice, news_button):
             return 0, 0
         return grabbed(e.x_root - box[0], e.y_root - box[1], *box[2:])
 
     def press(e):
         grab.clear()
-        if e.widget not in (slider, notice):
+        if e.widget not in (slider, notice, news_button):
             grab.update(x=e.x_root, y=e.y_root, box=box, side=side(e))
 
     def motion(e):
@@ -198,6 +204,7 @@ def run_overlay(demo=None):
         w.bind("<Configure>", lambda e: scroll())
     handle.bind("<Button-3>", lambda e: fold())
     notice.bind("<Button-1>", lambda e: restart())
+    news_button.bind("<Button-1>", lambda e: close_news())
     bar.update_idletasks()
     place()
 
@@ -312,6 +319,11 @@ def run_overlay(demo=None):
         place()
         show(shown)
 
+    def close_news():
+        news.clear()
+        news_button.pack_forget()
+        mark_seen()
+
     def restart():
         """Install the update. The overlay reads Arena's log from the start again, so it picks up a running game."""
         notice.pack_forget()
@@ -342,6 +354,9 @@ def run_overlay(demo=None):
         active = user32.GetForegroundWindow() in (arena, bar_hwnd, body_hwnd)
         if shown != active:
             show(active)
+        if news:
+            set_lines([(line, None) for line in news])
+            return 300
         if not game:
             try:
                 game, tail = Game(CardDB(LOG)), Tail(LOG)
