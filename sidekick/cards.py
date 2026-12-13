@@ -6,12 +6,13 @@ import sqlite3
 from collections import Counter, namedtuple
 from contextlib import closing
 
-from sidekick.mana import COLORS, parse_cost
+from sidekick.mana import COLORS, parse_cost, symbols
 
-INSTANT, LAND, FLASH = "4", "5", "7"
+CREATURE, INSTANT, LAND, FLASH = "2", "4", "5", "7"
 
-# hand: [(cost, text)] of abilities activated by discarding the card; faces: ids of its other faces or halves
-Card = namedtuple("Card", "grp name types colors cost instant discount hand faces")
+# hand: [(cost, text)] of abilities activated by discarding the card; faces: ids of its other faces or halves;
+# symbols: the mana cost as printed
+Card = namedtuple("Card", "grp name types colors cost instant discount hand faces symbols", defaults=[()])
 
 
 def hand_abilities(texts):
@@ -83,7 +84,7 @@ class CardDB:
             self.cards[grp] = Card(
                 grp, self.loc(title), types, {COLORS[int(c) - 1] for c in colors.split(",") if c},
                 cost, INSTANT in types or FLASH in ids, discount, hand,
-                [int(f) for f in (faces or "").split(",") if f])
+                [int(f) for f in (faces or "").split(",") if f], symbols(mana))
         return self.cards[grp]
 
     def pool(self, set_code):

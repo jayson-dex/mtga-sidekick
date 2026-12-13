@@ -76,6 +76,7 @@ def opponent(game):
             {"type": "GREMessageType_ConnectResp", "systemSeatIds": [1]},
             {"type": "GREMessageType_GameStateMessage", "gameStateMessage": message}]}})))
         v = game.view()
-        return v["mana"], [t for t, _ in v["sure"]], [c.name + (f" {note}" if note else "") for c, note in v["maybe"]]
+        return len(v["mana"]), [t for t, _ in v["sure"]], [
+            c.name + (f" {note}" if note else "") for c, note, *_ in v["maybe"]]
 
     return state

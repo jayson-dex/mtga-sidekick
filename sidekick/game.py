@@ -5,7 +5,7 @@ from collections import Counter
 
 from sidekick.cards import readable
 from sidekick.downloads import Stats
-from sidekick.mana import COLOR_NAMES, action_cost, can_pay, produced
+from sidekick.mana import COLOR_NAMES, action_cost, can_pay, cost_symbols, produced
 
 HASTE = 9
 SEEN_ZONES = {f"ZoneType_{z}" for z in ("Hand", "Battlefield", "Graveyard", "Exile", "Stack")}
@@ -176,7 +176,7 @@ class Game:
         return sources
 
     def view(self):
-        """-> dict with mana (int), sure [(text, card)], maybe [(card, note)]"""
+        """-> dict with mana (what each open mana can be), sure [(text, card)], maybe [(card, note, mana needed, symbols)]"""
         sources = self.mana()
         units = [u for s in sources.values() for u in s]
         sure = {}  # text -> card; the same play from two copies is listed once
@@ -213,15 +213,16 @@ class Game:
         for c in self.pool.values():
             if not hidden:
                 continue
-            maybe += [(c, readable(text, c.name)) for cost, text in c.hand
+            maybe += [(c, readable(text, c.name), cost[0] + len(cost[1]), cost_symbols(cost)) for cost, text in c.hand
                       if self.fast(text) and can_pay(cost, units)]
             if not c.instant:
                 continue
-            note = ""
+            note, generic = "", c.cost[0]
             if not can_pay(c.cost, units):
-                if not c.discount or not can_pay((max(0, c.cost[0] - c.discount), c.cost[1]), units):
+                generic = max(0, generic - c.discount)
+                if not c.discount or not can_pay((generic, c.cost[1]), units):
                     continue
                 note = "if discounted"
-            maybe.append((c, note))
-        return {"mana": len(units), "hand": len(hand), "sure": list(sure.items()),
+            maybe.append((c, note, generic + len(c.cost[1]), c.symbols))
+        return {"mana": units, "hand": len(hand), "sure": list(sure.items()),
                 "maybe": sorted(maybe, key=lambda m: m[0].name)}

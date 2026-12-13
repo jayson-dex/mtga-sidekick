@@ -11,7 +11,7 @@ def test_abilities_used_by_discarding_the_card():
 
 
 def test_card(db):
-    assert db.card(101) == Card(101, "Bolt", ["4"], {"R"}, (0, [{"R"}]), True, 0, [], [])
+    assert db.card(101) == Card(101, "Bolt", ["4"], {"R"}, (0, [{"R"}]), True, 0, [], [], ["R"])
     assert db.card(102).instant  # flash
     assert not db.card(104).instant
     assert db.card(108).discount == 3

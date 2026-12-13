@@ -77,6 +77,7 @@ def run_overlay(demo=None):
     from ctypes import wintypes
     from tkinter.font import Font
     from PIL import Image, ImageTk
+    from sidekick.rows import PANEL, TEXT, draw_row
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
     kernel32.CreateMutexW(None, False, "MTGA Sidekick")  # held until this process ends
@@ -91,27 +92,30 @@ def run_overlay(demo=None):
     for w in (bar, body, preview):
         w.overrideredirect(True)
         w.attributes("-topmost", True)
-        w.attributes("-alpha", 1 if w is preview else 0.85)
+        w.attributes("-alpha", 1 if w is preview else 0.97)
+    EDGE_COLOR = "#2E384C"
     HOLE = "#010203"  # Windows doesn't draw this color and lets clicks on it through
-    bar.configure(bg="#444")
+    bar.configure(bg=EDGE_COLOR)
     bar.attributes("-transparentcolor", HOLE)
-    title = tk.Frame(bar, bg="#444")
+    title = tk.Frame(bar, bg=EDGE_COLOR)
     title.pack(fill="x")
     tk.Frame(bar, bg=HOLE).pack(fill="both", expand=True, padx=EDGE, pady=(0, EDGE))
     width, height, size = load_layout()
-    box, font = (20, 120, width, height), Font(bar, family="Consolas", size=size)
-    slider = tk.Scale(title, from_=MIN_FONT, to=MAX_FONT, orient="horizontal", showvalue=False, length=90, width=10,
+    box = (20, 120, width, height)
+    font, small, pips = Font(bar, family="Bahnschrift"), Font(bar, family="Bahnschrift"), {}
+    tools = tk.Frame(title, bg=EDGE_COLOR)  # only there while the mouse is on the title
+    slider = tk.Scale(tools, from_=MIN_FONT, to=MAX_FONT, orient="horizontal", showvalue=False, length=90, width=10,
                       bg="#888", troughcolor="#222", bd=0, highlightthickness=0, cursor="hand2")
     slider.set(size)
     slider.pack(side="right", padx=(0, CORNER))
-    tk.Label(title, text="Text size", bg="#444", fg="white", font=("Segoe UI", 9)).pack(side="right")
-    handle = tk.Label(title, text=f"MTGA Sidekick {VERSION or '(local build)'} - wheel scrolls, right-click folds",
-                      bg="#444", fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
+    tk.Label(tools, text="Text size", bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).pack(side="right")
+    NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
+    handle = tk.Label(title, text=NAME, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
     handle.pack(side="left", fill="both", expand=True)
     notice = tk.Label(title, text="Update ready - click to restart", bg="#1b5e20", fg="white",
                       font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")  # packed once there is an update
-    body.configure(bg="#111")
-    content, scrolled = tk.Frame(body, bg="#111"), 0
+    body.configure(bg=PANEL)
+    content, scrolled = tk.Frame(body, bg=PANEL), 0
     picture = tk.Label(preview, bd=0)
     picture.pack()
     lines, labels, images, pictures = [], [], Images(), {}
@@ -125,10 +129,24 @@ def run_overlay(demo=None):
         lines[:] = new
         for label in labels:
             label.destroy()
-        labels[:] = [tk.Label(content, text=t, bg="#111", fg="#eee", justify="left", anchor="w", bd=0, pady=0,
-                              font=font, wraplength=wrap()) for t, _ in new]
+        labels[:] = [
+            tk.Label(content, text=t, bg=PANEL, fg=TEXT, justify="left", anchor="w", bd=0, pady=0, font=font,
+                     wraplength=wrap()) if isinstance(t, str) else
+            tk.Canvas(content, bg=PANEL, height=1, width=1, highlightthickness=0) for t, _ in new]
         for label in labels:
             label.pack(fill="x")
+            label.bind("<Configure>", lambda e: draw(e.widget))
+
+    def draw(widget):
+        if isinstance(widget, tk.Canvas):
+            draw_row(widget, *lines[labels.index(widget)], font, small, pips)
+
+    def set_size(value):
+        font.configure(size=int(value))  # the labels follow their font
+        small.configure(size=round(int(value) * 0.7))
+        pips.clear()
+        for label in labels:
+            draw(label)
 
     def scroll(pixels=0):
         nonlocal scrolled
@@ -141,7 +159,8 @@ def run_overlay(demo=None):
         bar.geometry(f"{width}x{top if folded else height}+{x}+{y}")
         body.geometry(f"{width - 2 * EDGE}x{height - top - EDGE}+{x + EDGE}+{y + top}")
         for label in labels:
-            label.configure(wraplength=wrap())
+            if isinstance(label, tk.Label):  # the others redraw themselves
+                label.configure(wraplength=wrap())
 
     def side(e):
         if folded or e.widget in (slider, notice):
@@ -173,7 +192,8 @@ def run_overlay(demo=None):
     bar.bind("<B1-Motion>", motion)
     bar.bind("<ButtonRelease-1>", release)
     bar.bind("<MouseWheel>", lambda e: scroll(-e.delta // 2))
-    slider.configure(command=lambda value: font.configure(size=int(value)))  # the labels follow their font
+    set_size(size)
+    slider.configure(command=set_size)
     for w in (body, content):
         w.bind("<Configure>", lambda e: scroll())
     handle.bind("<Button-3>", lambda e: fold())
@@ -263,8 +283,22 @@ def run_overlay(demo=None):
             preview.update_idletasks()
         user32.ShowWindow(preview_hwnd, SW_SHOWNOACTIVATE if path else SW_HIDE)
 
+    def show_tools():
+        if user32.GetAsyncKeyState(1) & 0x8000:  # mouse button held: the slider may be in use
+            return
+        x, y = bar.winfo_pointerxy()
+        on = (shown and 0 <= x - title.winfo_rootx() < title.winfo_width()
+              and 0 <= y - title.winfo_rooty() < title.winfo_height())
+        if on and not tools.winfo_manager():
+            handle.configure(text=NAME + " - wheel scrolls, right-click folds")
+            tools.pack(side="right", before=handle)
+        elif not on and tools.winfo_manager():
+            handle.configure(text=NAME)
+            tools.pack_forget()
+
     def hover_tick():
         try:
+            show_tools()
             take_wheel()
             hover()
         except Exception:
