@@ -22,12 +22,17 @@ Uninstall under Windows Settings > Apps.
 Install Python 3.11+, `pip install pyinstaller pillow truststore pytest` and Inno Setup 6, then run `build.bat`.
 It runs the tests and writes `dist/MTGA-Sidekick-Setup.exe`.
 
+## Changelog
+Every pull request needs a file `changelog.d/<issue>.<type>.md` with a sentence for users, like `changelog.d/4.feature.md`.
+Without an issue, use `+<any name>.<type>.md`. Types: `feature`, `bugfix`, and `internal` for what users won't notice.
+After an update the overlay shows all but the internal ones.
+
 ## Release
-Push a version tag:
+On a branch, collect the changelog files into `CHANGELOG.md` (`py -m pip install towncrier`):
 ```
-git tag v0.0.2
-git push origin main v0.0.2
+py -m towncrier build --yes --version 0.0.4
 ```
+Commit and open a pull request. Merging it publishes the release. This can also be the last step of a normal pull request.
 GitHub Actions tests, builds and publishes the installer (about 5 minutes). Installed overlays pick it up within an hour.
 Local builds have no version and never update themselves.
 
@@ -37,6 +42,7 @@ Local builds have no version and never update themselves.
 - `sidekick/game.py`: draft and game state from Arena's log, and what the opponent can play.
 - `sidekick/render.py`: the lines the overlay shows. `sidekick/rows.py`: draws the ones with a card.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
+- `sidekick/changelog.py`: what's new after an update.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
 
 `python overlay.py --demo` shows a made-up list without Arena, to try the window.
