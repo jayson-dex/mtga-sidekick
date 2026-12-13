@@ -1,5 +1,5 @@
 @echo off
-rem Needs Python 3.11+ with "pip install pyinstaller pillow" and Inno Setup 6.
+rem Needs Python 3.11+ with "pip install pyinstaller pillow truststore" and Inno Setup 6.
 cd /d "%~dp0"
 if "%VERSION%"=="" set VERSION=0.0
 python -m tests.test_overlay || exit /b 1

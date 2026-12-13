@@ -13,7 +13,12 @@ import urllib.error
 import urllib.request
 from collections import Counter
 
+import truststore
+
 from sidekick import VERSION
+
+# Python's own certificate check fails for GitHub on some PCs; Windows' check also fetches missing roots.
+truststore.inject_into_ssl()
 
 DATA = os.path.expandvars(r"%LOCALAPPDATA%\MTGA Sidekick")
 GAME_DATA = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{}.{}.csv.gz"

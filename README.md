@@ -19,7 +19,7 @@ It updates itself: new releases install in the background while Arena is closed.
 Uninstall under Windows Settings > Apps.
 
 ## Build
-Install Python 3.11+, `pip install pyinstaller pillow` and Inno Setup 6, then run `build.bat`.
+Install Python 3.11+, `pip install pyinstaller pillow truststore` and Inno Setup 6, then run `build.bat`.
 It runs the tests and writes `dist/MTGA-Sidekick-Setup.exe`.
 
 ## Release
