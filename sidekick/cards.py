@@ -11,8 +11,15 @@ from sidekick.mana import COLORS, parse_cost, symbols
 CREATURE, INSTANT, LAND, FLASH = "2", "4", "5", "7"
 
 # hand: [(cost, text)] of abilities activated by discarding the card; faces: ids of its other faces or halves;
-# symbols: the mana cost as printed
-Card = namedtuple("Card", "grp name types colors cost instant discount hand faces symbols", defaults=[()])
+# symbols: the mana cost as printed; kinds: words of its type line, in lower case
+Card = namedtuple("Card", "grp name types colors cost instant discount hand faces symbols kinds", defaults=[(), ()])
+
+# shortcut: only lasting, unconditional permissions count, extend for "this turn" effects and "as long as" conditions
+FLASH_GRANT = re.compile(
+    r"You may cast (?:(?P<all>.+) )?spells as though they had flash\.?"
+    r"|The first (?:(?P<first>.+) )?spell you cast each turn (?:costs \{o(?P<less>\d+)\} less to cast and )?"
+    r"can be cast as though it had flash\.?"
+    r"|You may cast the first (?:(?P<one>.+) )?spell you cast each turn as though it had flash\.?", re.I)
 
 
 def hand_abilities(texts):
@@ -25,6 +32,22 @@ def hand_abilities(texts):
         elif cycled and re.match(r"[\w ]*cycling\b", text, re.I):
             out[aid] = f"{text}. {cycled}"
     return out
+
+
+def flash_grant(text):
+    """Ability that gives your spells flash -> (kinds of spells, only the first each turn?, discount), else None."""
+    m = FLASH_GRANT.fullmatch(text)
+    if not m:
+        return None
+    kinds = re.split(r"(?: spells)?(?:,? and |,? or |, )", (m["all"] or m["first"] or m["one"] or "").lower())
+    return kinds, "each turn" in m[0], int(m["less"] or 0)
+
+
+def covers(kinds, card):
+    """Is the card a spell of one of these kinds, like 'dragon', 'noncreature' or '' for any?"""
+    return LAND not in card.types and any(
+        all(w in card.kinds or w.startswith("non") and w[3:] not in card.kinds for w in kind.split())
+        for kind in kinds)
 
 
 def readable(text, name):
@@ -66,11 +89,11 @@ class CardDB:
     def card(self, grp):
         if grp not in self.cards:
             rows = self.query(
-                "select TitleId, Types, Colors, OldSchoolManaText, AbilityIds, LinkedFaceGrpIds from Cards where GrpId=?",
-                (grp,))
+                "select TitleId, Types, Colors, OldSchoolManaText, AbilityIds, LinkedFaceGrpIds, TypeTextId, SubtypeTextId "
+                "from Cards where GrpId=?", (grp,))
             if not rows:
                 return None
-            title, types, colors, mana, abilities, faces = rows[0]
+            title, types, colors, mana, abilities, faces, *type_line = rows[0]
             types = types.split(",")
             ids = [a.split(":")[0] for a in abilities.split(",") if a]
             cost = parse_cost(mana)
@@ -84,22 +107,34 @@ class CardDB:
             self.cards[grp] = Card(
                 grp, self.loc(title), types, {COLORS[int(c) - 1] for c in colors.split(",") if c},
                 cost, INSTANT in types or FLASH in ids, discount, hand,
-                [int(f) for f in (faces or "").split(",") if f], symbols(mana))
+                [int(f) for f in (faces or "").split(",") if f], symbols(mana),
+                set(" ".join(map(self.loc, type_line)).lower().split()))
         return self.cards[grp]
 
-    def pool(self, set_code):
-        """Cards of a set by name, without lands that only tap for mana or the like."""
+    def pool(self, set_code, bonus=()):
+        """Cards of a set's boosters by name, without lands that only tap for mana or the like.
+        bonus: those from other sets, as 'SET:collector number'."""
+        sheets = sorted({b.split(":")[0] for b in bonus})
+        # Some sheets are tagged like SPG-FRA, but so are Alchemy cards (Y26-FRA), which no booster has.
+        # Others have neither tag nor collector numbers; those are in the boosters as a whole.
         rows = self.query(
-            "select GrpId from Cards where ExpansionCode=? and IsToken=0 and IsPrimaryCard=1", (set_code,))
+            "select GrpId from Cards where IsToken=0 and IsPrimaryCard=1 and (ExpansionCode=? "
+            "or DigitalReleaseSet = ExpansionCode || '-' || ? and ExpansionCode not like 'Y__' "
+            f"or ExpansionCode || ':' || CollectorNumber in ({','.join('?' * len(bonus))}) "
+            "or CollectorNumber = '0' and ifnull(DigitalReleaseSet, '') = '' "
+            f"and ExpansionCode in ({','.join('?' * len(sheets))})) order by ExpansionCode=?",
+            (set_code, set_code, *bonus, *sheets, set_code))
+        grps = {r[0] for r in rows}
         cards = {c.name: c for c in (self.card(r[0]) for r in rows)}
         # Halves castable from hand: split 5, Adventure 7, modal back 9, Omen 17. They borrow the whole card's image.
         halves = self.query(
-            "select GrpId, LinkedFaceGrpIds from Cards where ExpansionCode=? and IsToken=0 and IsPrimaryCard=0 "
-            "and LinkedFaceType in (5, 7, 9, 17)", (set_code,))
+            "select GrpId, LinkedFaceGrpIds from Cards where IsToken=0 and IsPrimaryCard=0 "
+            "and LinkedFaceType in (5, 7, 9, 17)")
         for grp, whole in halves:
-            half = self.card(grp)
-            if half.instant and whole:
-                cards.setdefault(half.name, half._replace(grp=int(whole.split(",")[0])))
+            whole = int((whole or "0").split(",")[0])
+            if whole in grps:
+                half = self.card(grp)
+                cards.setdefault(half.name, half._replace(grp=whole))
         return {n: c for n, c in cards.items() if LAND not in c.types or c.hand}
 
     def set_of(self, grps):

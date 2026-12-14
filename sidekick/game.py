@@ -3,8 +3,8 @@ import json
 import re
 from collections import Counter
 
-from sidekick.cards import readable
-from sidekick.downloads import Stats
+from sidekick.cards import covers, flash_grant, readable
+from sidekick.downloads import Bonus, Stats
 from sidekick.mana import COLOR_NAMES, action_cost, can_pay, cost_symbols, produced
 
 HASTE = 9
@@ -39,7 +39,7 @@ class Game:
         self.db = db
         self.me = None
         self.set_code = None
-        self.pool = {}
+        self.pool, self.bonus, self.in_pool = {}, None, []
         self.pack = None  # draft pack waiting for a pick
         self.deck = []
         self.stats = None
@@ -48,7 +48,8 @@ class Game:
 
     def reset(self):
         self.objs, self.zones, self.players, self.actions = {}, {}, {}, []
-        self.turn_of = None
+        self.turn_of = self.turn = None
+        self.cast = set()  # card ids of the opponent's spells this turn
         self.over = False
 
     def feed(self, line):
@@ -87,7 +88,8 @@ class Game:
         if code == self.set_code:
             return
         self.set_code = code
-        self.pool = self.db.pool(code) if code else {}
+        self.bonus = Bonus(code) if code else None
+        self.pool, self.in_pool = self.db.pool(code) if code else {}, []
 
     def apply(self, g):
         if g.get("type") == "GameStateType_Full":
@@ -101,6 +103,12 @@ class Game:
         for p in g.get("players", []):
             self.players[p["systemSeatNumber"]] = p
         self.turn_of = g.get("turnInfo", {}).get("activePlayer", self.turn_of)
+        turn = g.get("turnInfo", {}).get("turnNumber", self.turn)
+        if turn != self.turn:
+            self.turn, self.cast = turn, set()
+        self.cast |= {o["grpId"] for o in g.get("gameObjects", [])
+                      if self.zones.get(o.get("zoneId"), {}).get("type") == "ZoneType_Stack"
+                      and o.get("type") != "GameObjectType_Ability" and o.get("ownerSeatId") != self.me}
         if "actions" in g:
             self.actions = g["actions"]
         if g.get("gameInfo", {}).get("stage") == "GameStage_GameOver":
@@ -175,10 +183,35 @@ class Game:
             sources[f"pool{n}"] = [{color}] * m.get("count", 1)
         return sources
 
+    def flash_grants(self):
+        """[(kinds of spells, discount)] the opponent's permanents let them cast at instant speed now"""
+        cast = [c for c in map(self.db.card, self.cast) if c]
+        out = []
+        for obj in self.objs.values():
+            if (self.zones.get(obj.get("zoneId"), {}).get("type") != "ZoneType_Battlefield"
+                    or obj.get("controllerSeatId", obj.get("ownerSeatId")) == self.me):
+                continue
+            for a in obj.get("uniqueAbilities", []):
+                grant = flash_grant(self.db.ability(a["grpId"])[0])
+                if grant and not (grant[1] and any(covers(grant[0], c) for c in cast)):
+                    out.append((grant[0], grant[2]))
+        return out
+
     def view(self):
         """-> dict with mana (what each open mana can be), sure [(text, card)], maybe [(card, note, mana needed, symbols)]"""
+        if self.bonus and self.bonus.cards != self.in_pool:  # they arrive in the background
+            bonus = self.bonus.cards
+            self.pool, self.in_pool = self.db.pool(self.set_code, bonus), bonus
         sources = self.mana()
         units = [u for s in sources.values() for u in s]
+        grants = self.flash_grants()
+
+        def now(card):
+            """The card with the speed and cost the opponent's permanents give it."""
+            less = [discount for kinds, discount in grants if covers(kinds, card)]
+            generic, pips = card.cost
+            return card._replace(instant=card.instant or bool(less), cost=(max(0, generic - sum(less)), pips))
+
         sure = {}  # text -> card; the same play from two copies is listed once
 
         for kind in ("ActionType_Activate", "ActionType_Cast"):
@@ -188,7 +221,7 @@ class Game:
                 if not card:
                     continue
                 if kind == "ActionType_Cast":
-                    ok, own_units = card.instant, units
+                    ok, own_units = now(card).instant, units
                 else:
                     head = text.split(":")[0]
                     ok = not loyalty and self.fast(text) and self.usable(obj, text)
@@ -202,15 +235,15 @@ class Game:
 
         hand = self.zone("ZoneType_Hand")
         known = [self.db.card(self.objs[i]["grpId"]) for i in hand if i in self.objs]
-        sure.update({f"{c.name} (in hand)": c for c in known
-                     if c and c.instant and can_pay(c.cost, units)})
+        sure.update({f"{c.name} (in hand)": c for c in (now(c) for c in known if c)
+                     if c.instant and can_pay(c.cost, units)})
 
         sure.update({f"{c.name} (hand): {readable(text, c.name)}": c for c in known if c
                      for cost, text in c.hand if self.fast(text) and can_pay(cost, units)})
 
         hidden = len(hand) - len(known)
         maybe = []
-        for c in self.pool.values():
+        for c in map(now, self.pool.values()):
             if not hidden:
                 continue
             maybe += [(c, readable(text, c.name), cost[0] + len(cost[1]), cost_symbols(cost)) for cost, text in c.hand
