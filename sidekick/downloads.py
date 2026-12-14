@@ -1,4 +1,4 @@
-"""What comes from the internet, cached in DATA: 17Lands win rates, Scryfall card images, overlay updates."""
+"""What comes from the internet, cached in DATA: 17Lands win rates, booster contents, card images, overlay updates."""
 import csv
 import email.utils
 import gzip
@@ -22,6 +22,7 @@ truststore.inject_into_ssl()
 
 DATA = os.path.expandvars(r"%LOCALAPPDATA%\MTGA Sidekick")
 GAME_DATA = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{}.{}.csv.gz"
+BOOSTERS = "https://raw.githubusercontent.com/taw/magic-sealed-data/master/sealed_basic_data.json"
 CARD_IMAGE = "https://api.scryfall.com/cards/arena/{}?format=image&version=normal"
 RELEASES = "https://api.github.com/repos/jayson-dex/mtga-sidekick/releases/latest"
 MIN_SAMPLE = 500  # games in hand; below this a win rate is mostly noise
@@ -97,6 +98,46 @@ class Stats:
                 if e.code not in (403, 404):
                     raise
         return None
+
+
+def bonus_cards(boosters, set_code):
+    """Cards from other sets in a set's draft boosters, as ['SOA:12', ...]. Arena's own booster comes first."""
+    code = set_code.lower()
+    sheets = {b["code"]: b["sheets"] for b in boosters}
+    kind = next((k for k in ("-play-arena", "-arena", "-play", "-draft", "") if code + k in sheets), None)
+    if kind is None:
+        return []
+    cards = {":".join(c.split(":")[:2]).upper() for sheet in sheets[code + kind].values() for c in sheet["cards"]}
+    return sorted(c for c in cards if c.split(":")[0] != set_code)
+
+
+class Bonus:
+    """Bonus sheet cards of one set, loaded in the background and cached in DATA."""
+
+    def __init__(self, set_code):
+        self.set_code, self.cards = set_code, []
+        threading.Thread(target=self.load, daemon=True).start()
+
+    def load(self):
+        path = os.path.join(DATA, f"{self.set_code}-bonus.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                self.cards = json.load(f)
+        except (OSError, ValueError):
+            pass
+        try:
+            request = urllib.request.Request(
+                BOOSTERS, headers={"User-Agent": "mtga-sidekick", "Accept-Encoding": "gzip"})  # 1 MB, not 10
+            with urllib.request.urlopen(request, timeout=60) as reply:
+                data = reply.read()
+            cards = bonus_cards(json.loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data), self.set_code)
+            if cards and cards != self.cards:
+                self.cards = cards
+                os.makedirs(DATA, exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(cards, f)
+        except Exception:  # a background thread has no one else to report to
+            log_error()
 
 
 class Images:
