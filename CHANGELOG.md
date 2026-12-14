@@ -2,6 +2,17 @@
 
 <!-- towncrier release notes start -->
 
+## 0.0.5 (2026-12-14)
+
+### New
+
+- Cubes work: win rates in the draft and the opponent's possible cards in games, once 17Lands has data for the cube. (#6)
+- The instant list includes the cards of a set's bonus sheet, like Special Guests or the Mystical Archive. (#13)
+- The instant list includes cards that an opponent's permanent lets them cast at instant speed, like creatures with Radagast of Rhosgobel. (#14)
+- In a game, your opponent's plays and your deck are two lists that scroll separately. Drag the bar between them to give one more room.
+- The overlay is attached to the left side of Arena. Buttons in its bar fold it, open the settings with the text size, and detach it to move and resize it.
+
+
 ## 0.0.4 (2026-12-13)
 
 ### New
