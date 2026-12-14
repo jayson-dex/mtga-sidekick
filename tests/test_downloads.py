@@ -1,12 +1,14 @@
 import gzip
 import io
 import json
+import os
+import urllib.error
 from types import SimpleNamespace
 
 import pytest
 
 from sidekick import downloads
-from sidekick.downloads import Bonus, Updater, bonus_cards, newer, win_rates
+from sidekick.downloads import Bonus, Cube, Images, Updater, bonus_cards, find_cube, load_cubes, newer, win_rates
 
 
 def test_win_rates(monkeypatch):
@@ -14,6 +16,59 @@ def test_win_rates(monkeypatch):
     monkeypatch.setattr(downloads, "MIN_SAMPLE", 3)
     dump = "won,opening_hand_A,drawn_A,opening_hand_B,drawn_B\nTrue,1,1,0,1\nFalse,0,1,0,0\n"
     assert win_rates(io.BytesIO(gzip.compress(dump.encode()))) == {"A": pytest.approx(66.67, abs=0.01)}
+
+
+def test_find_cube():
+    cubes = {"Cube": list("ABCDEFGH"), "Cube - Powered": list("ABCDEFGHIJ")}
+    assert find_cube(set("ABCIJ"), cubes) == "Cube - Powered"
+    assert find_cube(set("ABCDX"), cubes) == "Cube"  # one card is new
+    assert find_cube(set("ABXYZ"), cubes) is None
+    assert find_cube(set("AB"), {}) is None
+
+
+@pytest.fixture
+def lands(tmp_path, monkeypatch):
+    """17Lands with data for one cube. -> list of the fetched addresses; fails after clear()ing online"""
+    monkeypatch.setattr(downloads, "DATA", str(tmp_path / "data"))
+    monkeypatch.setattr(downloads, "MIN_SAMPLE", 1)
+    monkeypatch.setattr(downloads.threading, "Thread", lambda target, daemon: SimpleNamespace(start=target))
+    table = 'won,deck_A,opening_hand_A,drawn_A,"deck_B, C","opening_hand_B, C","drawn_B, C"\nTrue,1,1,0,1,0,0\n'
+    server = SimpleNamespace(fetched=[], online=True)
+
+    def urlopen(request, timeout):
+        url = request.full_url
+        server.fetched.append(url)
+        if not server.online:
+            raise OSError
+        if url == downloads.SETS:
+            return io.BytesIO(json.dumps({"expansions": ["TDM", "Y25TDM", "Cube - Old", "Cube - New"]}).encode())
+        if "Cube_-_New.PremierDraft." not in url:
+            raise urllib.error.HTTPError(url, 404, "", {}, None)
+        reply = io.BytesIO(gzip.compress(table.encode()))
+        reply.headers = {"Last-Modified": "Sun, 22 Nov 2026 18:52:04 GMT"}
+        return reply
+
+    monkeypatch.setattr(downloads.urllib.request, "urlopen", urlopen)
+    return server
+
+
+def test_cube(lands):
+    cube = Cube({"A", "B, C"})
+    assert cube.set_code == "Cube - New" and cube.cards == ["A", "B, C"]
+    assert cube.rates == {"A": 100} and cube.note == ""
+    assert cube.fits({"A"}) and not cube.fits({"X"})
+    assert not any("TDM" in url for url in lands.fetched)
+    other = Cube({"X", "Y"})
+    assert other.cards == [] and "No card list" in other.status and not other.fits({"X"})
+
+
+def test_cubes_are_fetched_once_a_day(lands):
+    cubes = load_cubes()
+    lands.fetched.clear()
+    assert load_cubes() == cubes and not lands.fetched
+    os.utime(os.path.join(downloads.DATA, "cubes.json"), (0, 0))
+    lands.online = False
+    assert load_cubes() == cubes and lands.fetched  # offline: yesterday's
 
 
 BOOSTERS = [{"code": code, "sheets": {"a": {"cards": dict.fromkeys(cards, 1)}}} for code, cards in (
@@ -39,6 +94,27 @@ def test_bonus_cards_are_kept_for_when_the_download_fails(tmp_path, monkeypatch)
 
     monkeypatch.setattr(downloads.urllib.request, "urlopen", offline)
     assert Bonus("NEW").cards == ["ARC:2"]
+
+
+def test_image_is_found_by_name_if_scryfall_lacks_the_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(downloads, "DATA", str(tmp_path))
+    monkeypatch.setattr(downloads.threading, "Thread",
+                        lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)))
+    pictures = {downloads.CARD_IMAGE.format(1): b"by id", downloads.NAMED_IMAGE.format("Life%20//%20Death"): b"by name"}
+
+    def urlopen(request, timeout):
+        if request.full_url not in pictures:
+            raise urllib.error.HTTPError(request.full_url, 404, "", {}, None)
+        return io.BytesIO(pictures[request.full_url])
+
+    monkeypatch.setattr(downloads.urllib.request, "urlopen", urlopen)
+    images = Images()
+    for grp, name, picture in (1, "Bolt", b"by id"), (2, "Life // Death", b"by name"), (3, "Unknown", None):
+        card = SimpleNamespace(grp=grp, name=name)
+        images.path(card)  # starts the download
+        path = images.path(card)
+        assert (open(path, "rb").read() if path else None) == picture
+    assert images.failed == {3}
 
 
 def test_newer():

@@ -3,7 +3,8 @@
 demo.py draft [SET]     pack 1, pick 1
 demo.py game [SET [CARD]]  a game in which the opponent has mana open, and the permanent CARD if given
 
-Arena must be installed, its card database is used. SET is a set code like TDM.
+Arena must be installed, its card database is used. SET is a set code like TDM,
+or part of a cube's name like powered.
 """
 import ctypes
 import json
@@ -15,6 +16,7 @@ import tempfile
 
 from sidekick import window
 from sidekick.cards import CREATURE, CardDB
+from sidekick.downloads import load_cubes
 from sidekick.mana import COLORS, parse_cost
 
 BASICS = dict(zip(COLORS, ("Plains", "Island", "Swamp", "Mountain", "Forest")))
@@ -23,9 +25,14 @@ MANA = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": 
 ME, OPPONENT = 1, 2
 
 
+def pool(db, code):
+    """The cards of a set, or of the first cube with code in its name."""
+    return db.pool(code) or db.named(next((c for name, c in load_cubes().items() if code.lower() in name.lower()), []))
+
+
 def draft(db, code):
     """Log lines that offer the first pack of a draft."""
-    grps = list({c.grp for c in db.pool(code).values()})
+    grps = list({c.grp for c in pool(db, code).values()})
     pack = random.sample(grps, min(14, len(grps)))
     return [f'Draft.Notify {{"SelfPick":1,"SelfPack":1,"PackCards":"{",".join(map(str, pack))}"}}']
 
@@ -52,8 +59,8 @@ def activated(db, grp):
 def game(db, code, permanent=None):
     """Log lines of a running game in which the opponent has at least one untapped land.
     permanent: name of a card the opponent controls, with 7 untapped lands to make use of it."""
-    pool = list(db.pool(code).values())
-    chosen = [c for c in pool if c.name == permanent]
+    cards = list(pool(db, code).values())
+    chosen = [c for c in cards if c.name == permanent]
     if permanent and not chosen:
         sys.exit(f"{code} has no card {permanent}")
     basics = {}
@@ -77,7 +84,7 @@ def game(db, code, permanent=None):
                                                        "abilityGrpId": ability, "manaCost": list(cost)}})
 
     def playable(colors):
-        return [c for c in pool if c.colors <= set(colors)]
+        return [c for c in cards if c.colors <= set(colors)]
 
     battlefield, hand, library = 1, 2, 3
 
@@ -126,8 +133,8 @@ SCENARIOS = {"draft": draft, "game": game}
 def main(scenario, code="TDM", *card):
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # tkinter would swallow Ctrl+C
     db = CardDB(window.LOG)
-    if not db.pool(code):
-        sys.exit(f"Arena has no cards of set {code}")
+    if not pool(db, code):
+        sys.exit(f"No set or cube {code}")
     with open(window.LOG, encoding="utf-8", errors="replace") as f:
         install = next(line for line in f if "Mono path[0]" in line)
     with tempfile.TemporaryDirectory() as folder:
