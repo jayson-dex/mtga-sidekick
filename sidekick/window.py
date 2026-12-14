@@ -1,8 +1,10 @@
 """The overlay window: follows Arena's log and draws on top of the game."""
+import importlib
 import json
 import os
 import sqlite3
 import sys
+import time
 
 from sidekick import VERSION, downloads
 from sidekick.cards import CardDB
@@ -94,9 +96,24 @@ def drag(box, side, dx, dy):
             new_width, new_height)
 
 
+def import_unlocked(name, tries=30):
+    """Import a module with a DLL. Another program, like a virus scanner after an update, can lock that for a moment."""
+    for left in reversed(range(tries)):
+        try:
+            return importlib.import_module(name)
+        except ModuleNotFoundError:
+            raise
+        except ImportError:
+            if not left:
+                raise
+            time.sleep(1)
+
+
 def run_overlay(demo=None):
     """demo: lists like render() returns, to show all the time instead of following Arena.
     It runs next to an overlay that already runs."""
+    for name in ("tkinter", "PIL._imaging", "PIL._imagingtk"):
+        import_unlocked(name)
     import ctypes
     import tkinter as tk
     from ctypes import wintypes
