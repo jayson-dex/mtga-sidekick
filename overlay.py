@@ -49,8 +49,8 @@ def demo():
     lines = ["Opponent: 3 open mana, 4 cards in hand", "", "On board or known",
              "Pinger (battlefield): {T}: Pinger deals 1 damage to any target.", "", "Could be in hand, by mana needed"]
     lines += [f"Sample Instant {n}" + ("  (if discounted)" if n % 4 == 0 else "") for n in range(1, 16)]
-    lines += ["", "Left in your deck (33)", *(f" 1 Sample Card {n}" for n in range(1, 17)), "17 Mountain"]
-    run_overlay([(line, None) for line in lines])
+    deck = ["Left in your deck (33)", *(f" 1 Sample Card {n}" for n in range(1, 17)), "17 Mountain"]
+    run_overlay([[(line, None) for line in part] for part in (lines, deck)])
 
 
 if __name__ == "__main__":

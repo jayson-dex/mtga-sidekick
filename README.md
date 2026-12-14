@@ -17,7 +17,13 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 2. In Arena, turn on Options > Account > Detailed Logs (Plugin Support) and restart Arena.
 3. Run Arena windowed or borderless.
 
-Point at a card name to see the card. Drag the grey bar to move the overlay, and its edges or corners to resize it. Point at the bar to get a slider for the text size. If the list doesn't fit, scroll the mouse wheel over it. Right-click the bar to fold the overlay down to its title, and again to unfold it.
+Point at a card name to see the card. If the list doesn't fit, scroll the mouse wheel over it.
+In a game, the upper list is what your opponent can do and the lower one is your deck. Each scrolls on its own. Drag the bar between them to give one more room.
+The overlay is attached to the left side of Arena's window. The buttons in its bar, from left to right:
+- **Settings:** text size.
+- **Detach:** drag the bar to move the overlay, and its edges or corners to resize it. Click again to attach it.
+- **−** folds the overlay down to its bar, **+** expands it.
+
 It updates itself: new releases install in the background while Arena is closed. During a game, click "Update ready" in the bar to update right away.
 Uninstall under Windows Settings > Apps.
 
@@ -44,6 +50,7 @@ Local builds have no version and never update themselves.
 - `sidekick/window.py`: follows the log and draws the window.
 - `sidekick/game.py`: draft and game state from Arena's log, and what the opponent can play.
 - `sidekick/render.py`: the lines the overlay shows. `sidekick/rows.py`: draws the ones with a card.
+  `sidekick/pane.py`: a scrollable list of them.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
 - `sidekick/changelog.py`: what's new after an update.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.

@@ -14,6 +14,8 @@ from sidekick.render import render
 LOG = os.path.expandvars(r"%USERPROFILE%\AppData\LocalLow\Wizards Of The Coast\MTGA\Player.log")
 EDGE, CORNER = 6, 16  # pixels: how thick the edges are, and how far a corner reaches along them
 MIN_WIDTH, MIN_HEIGHT = 200, 100
+DOCK_WIDTH = 320
+MIN_PANE = 40  # pixels of either list that always stay visible
 MIN_FONT, MAX_FONT = 6, 30
 
 
@@ -38,19 +40,40 @@ class Tail:
 
 
 def load_layout():
-    """-> (width, height, font size) as the user left them"""
+    """-> (box, font size, split) as the user left them.
+    box: (x, y, width, height), or None if attached to Arena. split: the upper list's share of the height."""
     try:
         with open(os.path.join(downloads.DATA, "window.json"), encoding="utf-8") as f:
-            width, height, font = map(int, json.load(f))
-    except (OSError, ValueError, TypeError):
-        return 540, 500, 10
-    return max(MIN_WIDTH, width), max(MIN_HEIGHT, height), max(MIN_FONT, min(font, MAX_FONT))
+            saved = json.load(f)
+        if isinstance(saved, list):  # [width, height, font], up to version 0.0.4
+            _, _, font = saved
+            box, split = None, 0.5
+        else:
+            box, font, split = saved["box"], saved["font"], saved.get("split", 0.5)
+        font, split = max(MIN_FONT, min(int(font), MAX_FONT)), max(0.0, min(float(split), 1.0))
+        if box is not None:
+            x, y, width, height = map(int, box)
+            box = x, y, max(MIN_WIDTH, width), max(MIN_HEIGHT, height)
+    except (OSError, ValueError, TypeError, KeyError):
+        return None, 10, 0.5
+    return box, font, split
 
 
-def save_layout(width, height, font):
+def save_layout(box, font, split):
     os.makedirs(downloads.DATA, exist_ok=True)
     with open(os.path.join(downloads.DATA, "window.json"), "w", encoding="utf-8") as f:
-        json.dump([width, height, font], f)
+        json.dump({"box": box, "font": font, "split": split}, f)
+
+
+def upper_height(space, split):
+    """Pixels for the upper list, out of the space both lists share."""
+    least = min(MIN_PANE, space // 2)
+    return max(least, min(round(space * split), space - least))
+
+
+def dock(x, y, width, height):
+    """Where the attached overlay goes in Arena's area: on the left, in the middle 60% of the height."""
+    return x, y + height // 5, DOCK_WIDTH, max(MIN_HEIGHT, height * 3 // 5)
 
 
 def grabbed(x, y, width, height):
@@ -72,13 +95,14 @@ def drag(box, side, dx, dy):
 
 
 def run_overlay(demo=None):
-    """demo: lines to show all the time instead of following Arena, next to an overlay that already runs."""
+    """demo: lists like render() returns, to show all the time instead of following Arena.
+    It runs next to an overlay that already runs."""
     import ctypes
     import tkinter as tk
     from ctypes import wintypes
     from tkinter.font import Font
     from PIL import Image, ImageTk
-    from sidekick.rows import PANEL, TEXT, draw_row
+    from sidekick.pane import Pane
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
     kernel32.CreateMutexW(None, False, "MTGA Sidekick")  # held until this process ends
@@ -88,105 +112,167 @@ def run_overlay(demo=None):
     news = whats_new()  # first, because the updater may create DATA
     game, tail, shown, folded, updater = None, None, False, False, Updater()
 
-    bar = tk.Tk()  # title and edges around a hole
-    body = tk.Toplevel(bar)  # the text, in that hole; lets clicks through to Arena
+    bar = tk.Tk()  # title, edges and the divider between the lists, around holes
+    font, small, pips = Font(bar, family="Bahnschrift"), Font(bar, family="Bahnschrift"), {}
+    # The lists, in those holes; they let clicks through to Arena. Upper: the opponent or a draft. Lower: your deck.
+    panes = upper, lower = Pane(bar, font, small, pips), Pane(bar, font, small, pips)
     preview = tk.Toplevel(bar)  # card image next to the line under the mouse
-    for w in (bar, body, preview):
+    menu = tk.Toplevel(bar)  # settings, below their button
+    for w in (bar, upper.window, lower.window, preview, menu):
         w.overrideredirect(True)
         w.attributes("-topmost", True)
-        w.attributes("-alpha", 1 if w is preview else 0.97)
+        w.attributes("-alpha", 1 if w in (preview, menu) else 0.97)
     EDGE_COLOR = "#2E384C"
     HOLE = "#010203"  # Windows doesn't draw this color and lets clicks on it through
     bar.configure(bg=EDGE_COLOR)
     bar.attributes("-transparentcolor", HOLE)
     title = tk.Frame(bar, bg=EDGE_COLOR)
     title.pack(fill="x")
-    tk.Frame(bar, bg=HOLE).pack(fill="both", expand=True, padx=EDGE, pady=(0, EDGE))
-    width, height, size = load_layout()
-    box = (20, 120, width, height)
-    font, small, pips = Font(bar, family="Bahnschrift"), Font(bar, family="Bahnschrift"), {}
-    tools = tk.Frame(title, bg=EDGE_COLOR)  # only there while the mouse is on the title
-    slider = tk.Scale(tools, from_=MIN_FONT, to=MAX_FONT, orient="horizontal", showvalue=False, length=90, width=10,
-                      bg="#888", troughcolor="#222", bd=0, highlightthickness=0, cursor="hand2")
+    hole = tk.Frame(bar, bg=HOLE)
+    hole.pack(fill="both", expand=True)
+    divider = tk.Frame(hole, bg=EDGE_COLOR, cursor="size_ns")  # only there with a lower list
+    heading = tk.Label(divider, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, pady=3, anchor="w")
+    heading.pack(side="left")
+    grip = tk.Label(divider, text="\uE76F", bg=EDGE_COLOR, fg="#C3CCDC", font=("Segoe MDL2 Assets", 9), padx=8)
+    grip.pack(side="right", padx=(0, CORNER))
+
+    def arena_area():
+        """(x, y, width, height) of Arena's window without its frame, or of the screen if there is none."""
+        arena, rect, corner = user32.FindWindowW("UnityWndClass", "MTGA"), wintypes.RECT(), wintypes.POINT()
+        if user32.GetClientRect(arena, ctypes.byref(rect)) and rect.bottom:
+            user32.ClientToScreen(arena, ctypes.byref(corner))
+            return corner.x, corner.y, rect.right, rect.bottom
+        return 0, 0, bar.winfo_screenwidth(), bar.winfo_screenheight()
+
+    box, size, split = load_layout()
+    # A box on no monitor, like one that was unplugged, would leave the overlay out of reach.
+    attached = not box or not user32.MonitorFromRect(
+        ctypes.byref(wintypes.RECT(box[0], box[1], box[0] + box[2], box[1] + CORNER)), 0)
+    if attached:
+        box = dock(*arena_area())
+    menu.configure(bg=EDGE_COLOR)
+    tk.Label(menu, text="Text size", bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).pack(
+        side="left", padx=(12, 8), pady=12)
+    slider = tk.Scale(menu, from_=MIN_FONT, to=MAX_FONT, orient="horizontal", showvalue=False, length=140, width=12,
+                      bg="#C3CCDC", activebackground="white", troughcolor="#1A2130", bd=0, sliderrelief="flat",
+                      highlightthickness=0, cursor="hand2")
     slider.set(size)
-    slider.pack(side="right", padx=(0, CORNER))
-    tk.Label(tools, text="Text size", bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).pack(side="right")
+    slider.pack(side="left", padx=(0, 12))
+    menu_open = mouse_down = False
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
     handle = tk.Label(title, text=NAME, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
-    handle.pack(side="left", fill="both", expand=True)
+
+    def add_button(command, hint):
+        """hint: returns what a click does, shown in the title while the mouse is on the button."""
+        button = tk.Label(title, bg=EDGE_COLOR, fg="white", font=("Segoe MDL2 Assets", 9), padx=8, pady=5,
+                          cursor="hand2")
+
+        def click(e):
+            command()
+            handle.configure(text=hint())
+
+        def enter(e):
+            button.configure(bg="#46546F")
+            handle.configure(text=hint())
+
+        def leave(e):
+            button.configure(bg=EDGE_COLOR)
+            handle.configure(text=NAME)
+
+        button.bind("<Button-1>", click)
+        button.bind("<Enter>", enter)
+        button.bind("<Leave>", leave)
+        return button
+
+    SETTINGS, DETACH, ATTACH, MINUS, PLUS = "\uE713", "\uE8A7", "\uE90C", "\uE738", "\uE710"
+    fold_button = add_button(lambda: fold(), lambda: "Expand" if folded else "Fold")
+    attach_button = add_button(lambda: attach(), lambda: "Detach" if attached else "Attach to the left side")
+    settings_button = add_button(lambda: show_menu(not menu_open), lambda: "Settings")
+    settings_button.configure(text=SETTINGS)
+    fold_button.pack(side="right", fill="y", padx=(0, CORNER))  # leaves the corner free to grab
+    attach_button.pack(side="right", fill="y")
+    settings_button.pack(side="right", fill="y")
+    handle.pack(side="left", fill="both", expand=True)  # last: the first to shrink in a narrow window
     notice = tk.Label(title, text="Update ready - click to restart", bg="#1b5e20", fg="white",
                       font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")  # packed once there is an update
     news_button = tk.Label(title, text="What's new - click to close", bg="#0D47A1", fg="white",
                            font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")
     if news:
-        news_button.pack(side="right", fill="y")
-    body.configure(bg=PANEL)
-    content, scrolled = tk.Frame(body, bg=PANEL), 0
+        news_button.pack(side="right", fill="y", before=handle)
     picture = tk.Label(preview, bd=0)
     picture.pack()
-    lines, labels, images, pictures = [], [], Images(), {}
+    images, pictures = Images(), {}
 
-    def wrap():
-        return box[2] - 2 * EDGE - 16
+    buttons = fold_button, attach_button, settings_button, notice, news_button
 
-    def set_lines(new):
-        if new == lines:
-            return
-        lines[:] = new
-        for label in labels:
-            label.destroy()
-        labels[:] = [
-            tk.Label(content, text=t, bg=PANEL, fg=TEXT, justify="left", anchor="w", bd=0, pady=0, font=font,
-                     wraplength=wrap()) if isinstance(t, str) else
-            tk.Canvas(content, bg=PANEL, height=1, width=1, highlightthickness=0) for t, _ in new]
-        for label in labels:
-            label.pack(fill="x")
-            label.bind("<Configure>", lambda e: draw(e.widget))
+    def edge():
+        return 0 if attached else EDGE  # only a detached overlay can be resized
 
-    def draw(widget):
-        if isinstance(widget, tk.Canvas):
-            draw_row(widget, *lines[labels.index(widget)], font, small, pips)
+    def set_lists(upper_lines, lower_lines):
+        """lower_lines: the first is the heading on the divider; without any, the upper list gets all the room."""
+        had_lower = bool(lower.lines)
+        upper.set_lines(upper_lines)
+        lower.set_lines(lower_lines[1:])
+        if lower_lines:
+            heading.configure(text=lower_lines[0][0])
+        if had_lower != bool(lower.lines):
+            show(shown)
 
     def set_size(value):
         font.configure(size=int(value))  # the labels follow their font
         small.configure(size=round(int(value) * 0.7))
         pips.clear()
-        for label in labels:
-            draw(label)
+        for pane in panes:
+            pane.redraw()
 
-    def scroll(pixels=0):
-        nonlocal scrolled
-        scrolled = max(0, min(scrolled + pixels, content.winfo_reqheight() + 12 - body.winfo_height()))
-        content.place(x=8, y=6 - scrolled, relwidth=1, width=-16)
+    def room():
+        """Pixels below the title for the lists and the divider."""
+        return box[3] - title.winfo_reqheight() - edge()
+
+    def space():
+        return room() - divider.winfo_reqheight()
 
     def place():
         x, y, width, height = box
         top = title.winfo_reqheight()
+        fold_button.configure(text=PLUS if folded else MINUS)
+        attach_button.configure(text=DETACH if attached else ATTACH)
+        hole.pack_configure(padx=edge(), pady=(0, edge()))
         bar.geometry(f"{width}x{top if folded else height}+{x}+{y}")
-        body.geometry(f"{width - 2 * EDGE}x{height - top - EDGE}+{x + EDGE}+{y + top}")
-        for label in labels:
-            if isinstance(label, tk.Label):  # the others redraw themselves
-                label.configure(wraplength=wrap())
+        left, inner = x + edge(), width - 2 * edge()
+        if lower.lines:
+            first = upper_height(space(), split)
+            divider.place(x=0, y=first, relwidth=1)
+            upper.place(left, y + top, inner, first)
+            lower.place(left, y + height - edge() - space() + first, inner, space() - first)
+        else:
+            divider.place_forget()
+            upper.place(left, y + top, inner, room())
 
     def side(e):
-        if folded or e.widget in (slider, notice, news_button):
+        if attached or folded or e.widget in buttons:
             return 0, 0
         return grabbed(e.x_root - box[0], e.y_root - box[1], *box[2:])
 
     def press(e):
         grab.clear()
-        if e.widget not in (slider, notice, news_button):
+        if e.widget in (divider, heading, grip):
+            grab.update(y=e.y_root, first=upper_height(space(), split))
+        elif not attached and e.widget not in buttons:
             grab.update(x=e.x_root, y=e.y_root, box=box, side=side(e))
 
     def motion(e):
-        nonlocal box
-        if grab:
+        nonlocal box, split
+        if "first" in grab:
+            split = upper_height(space(), (grab["first"] + e.y_root - grab["y"]) / space()) / space()
+            place()
+        elif grab:
             box = drag(grab["box"], grab["side"], e.x_root - grab["x"], e.y_root - grab["y"])
             place()
 
     def release(e):
         try:
-            save_layout(*box[2:], slider.get())
+            save_layout(None if attached else box, slider.get(), split)
         except OSError:
             log_error()
 
@@ -196,13 +282,11 @@ def run_overlay(demo=None):
     bar.bind("<Motion>", lambda e: bar.configure(cursor=CURSORS[side(e)]))
     bar.bind("<Button-1>", press)  # bar's bindings also get the events of everything in it
     bar.bind("<B1-Motion>", motion)
-    bar.bind("<ButtonRelease-1>", release)
-    bar.bind("<MouseWheel>", lambda e: scroll(-e.delta // 2))
+    for w in (bar, menu):
+        w.bind("<ButtonRelease-1>", release)
+    bar.bind("<MouseWheel>", lambda e: (lower if e.widget in (divider, heading, grip) else upper).scroll(-e.delta // 2))
     set_size(size)
     slider.configure(command=set_size)
-    for w in (body, content):
-        w.bind("<Configure>", lambda e: scroll())
-    handle.bind("<Button-3>", lambda e: fold())
     notice.bind("<Button-1>", lambda e: restart())
     news_button.bind("<Button-1>", lambda e: close_news())
     bar.update_idletasks()
@@ -211,19 +295,52 @@ def run_overlay(demo=None):
     bar.update()
     EXSTYLE, LAYERED, TRANSPARENT, NOACTIVATE = -20, 0x80000, 0x20, 0x8000000
     SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
-    bar_hwnd, body_hwnd, preview_hwnd = (user32.GetParent(w.winfo_id()) for w in (bar, body, preview))
+    bar_hwnd, upper_hwnd, lower_hwnd, preview_hwnd, menu_hwnd = hwnds = [
+        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, preview, menu)]
     through = NOACTIVATE | LAYERED | TRANSPARENT
-    for hwnd, flags in ((bar_hwnd, NOACTIVATE), (body_hwnd, through), (preview_hwnd, through)):
+    for hwnd in hwnds:
+        flags = NOACTIVATE if hwnd in (bar_hwnd, menu_hwnd) else through
         user32.SetWindowLongW(hwnd, EXSTYLE, user32.GetWindowLongW(hwnd, EXSTYLE) | flags)
 
     def show(on):
         nonlocal shown
         shown = on
         # Not tk's deiconify(): it takes keyboard focus away from Arena.
-        for hwnd, visible in ((bar_hwnd, on), (body_hwnd, on and not folded)):
+        for hwnd, visible in (
+                (bar_hwnd, on), (upper_hwnd, on and not folded), (lower_hwnd, on and not folded and bool(lower.lines))):
             user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE if visible else SW_HIDE)
+        if on:
+            place()  # again: tkinter doesn't move hidden windows
+        else:
+            show_menu(False)
 
-    # The list lets all mouse events through to Arena, so take the wheel from Windows while the mouse is on the list.
+    def show_menu(on):
+        nonlocal menu_open
+        menu_open = on
+        if on:
+            x = on_screen(settings_button).right - menu.winfo_reqwidth()
+            menu.geometry(f"+{max(box[0], x)}+{box[1] + title.winfo_height()}")
+            menu.update_idletasks()
+        user32.ShowWindow(menu_hwnd, SW_SHOWNOACTIVATE if on else SW_HIDE)
+
+    def close_menu():
+        """Close the settings when a mouse press starts outside of them. tkinter doesn't see clicks on Arena."""
+        nonlocal mouse_down
+        was_down, mouse_down = mouse_down, bool(user32.GetAsyncKeyState(1) & 0x8000)
+        if menu_open and mouse_down and not was_down and not mouse_on(menu) and not mouse_on(settings_button):
+            show_menu(False)
+
+    def on_screen(widget):
+        """Its RECT. Not tk's winfo_rootx(), which misses moves of a hidden window."""
+        rect = wintypes.RECT()
+        user32.GetWindowRect(widget.winfo_id(), ctypes.byref(rect))
+        return rect
+
+    def mouse_on(widget):
+        (x, y), rect = bar.winfo_pointerxy(), on_screen(widget)
+        return rect.left <= x < rect.right and rect.top <= y < rect.bottom
+
+    # The lists let all mouse events through to Arena, so take the wheel from Windows while the mouse is on one.
     MOUSE_LL, WM_MOUSEWHEEL = 14, 0x20A
     HookProc = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
     user32.SetWindowsHookExW.argtypes = ctypes.c_int, HookProc, wintypes.HINSTANCE, wintypes.DWORD
@@ -242,28 +359,28 @@ def run_overlay(demo=None):
             return 1  # keep it from Arena
         return user32.CallNextHookEx(None, code, message, info)
 
-    def on_list():
-        x, y = bar.winfo_pointerxy()
-        return (shown and not folded and 0 <= x - body.winfo_rootx() < body.winfo_width()
-                and 0 <= y - body.winfo_rooty() < body.winfo_height())
+    def pane_under_mouse():
+        if shown and not folded and not (menu_open and mouse_on(menu)):
+            return next((p for p in panes if p.lines and mouse_on(p.window)), None)
 
     def take_wheel():
         nonlocal hook, wheel
-        if on_list() and not hook:
+        pane = pane_under_mouse()
+        if pane and not hook:
             hook = user32.SetWindowsHookExW(MOUSE_LL, on_mouse, None, 0)
-        elif hook and not on_list():
+        elif hook and not pane:
             user32.UnhookWindowsHookEx(hook)
             hook = None
-        if wheel:
-            delta, wheel = wheel, 0
-            scroll(-delta // 2)
+        delta, wheel = wheel, 0
+        if pane and delta:
+            pane.scroll(-delta // 2)
 
     def hovered():
         """(card, label) under the mouse."""
-        y = bar.winfo_pointery()
-        if on_list():
-            for (_, card), label in zip(lines, labels):
-                if card and 0 <= y - label.winfo_rooty() < label.winfo_height():
+        pane = pane_under_mouse()
+        if pane:
+            for (_, card), label in zip(pane.lines, pane.labels):
+                if card and mouse_on(label):
                     return card, label
         return None, None
 
@@ -282,42 +399,44 @@ def run_overlay(demo=None):
         if path:
             image = pictures[card.grp]
             picture.configure(image=image)
-            x = body.winfo_rootx() + body.winfo_width() + 8
+            list_rect = on_screen(upper.window)
+            x = list_rect.right + 8
             if x + image.width() > bar.winfo_screenwidth():
-                x = body.winfo_rootx() - image.width() - 8
-            y = min(label.winfo_rooty(), bar.winfo_screenheight() - image.height())
+                x = list_rect.left - image.width() - 8
+            y = min(on_screen(label).top, bar.winfo_screenheight() - image.height())
             preview.geometry(f"+{x}+{y}")
             preview.update_idletasks()
         user32.ShowWindow(preview_hwnd, SW_SHOWNOACTIVATE if path else SW_HIDE)
 
-    def show_tools():
-        if user32.GetAsyncKeyState(1) & 0x8000:  # mouse button held: the slider may be in use
-            return
-        x, y = bar.winfo_pointerxy()
-        on = (shown and 0 <= x - title.winfo_rootx() < title.winfo_width()
-              and 0 <= y - title.winfo_rooty() < title.winfo_height())
-        if on and not tools.winfo_manager():
-            handle.configure(text=NAME + " - wheel scrolls, right-click folds")
-            tools.pack(side="right", before=handle)
-        elif not on and tools.winfo_manager():
-            handle.configure(text=NAME)
-            tools.pack_forget()
-
     def hover_tick():
         try:
-            show_tools()
+            close_menu()
             take_wheel()
             hover()
         except Exception:
             log_error()
-        bar.after(20 if hook else 100, hover_tick)  # often enough to scroll smoothly
+        bar.after(20 if hook or menu_open else 100, hover_tick)  # often enough to scroll smoothly and not miss a click
 
     def fold():
         """Toggle between the full overlay and just the title bar."""
         nonlocal folded
         folded = not folded
-        place()
         show(shown)
+
+    def attach():
+        """Toggle between attached to Arena's left side and detached."""
+        nonlocal attached, box
+        attached = not attached
+        if attached:
+            box = dock(*arena_area())
+        place()
+
+    def follow():
+        """Keep an attached overlay on Arena's window when that moves."""
+        nonlocal box
+        if attached and box != dock(*arena_area()):
+            box = dock(*arena_area())
+            place()
 
     def close_news():
         news.clear()
@@ -339,7 +458,7 @@ def run_overlay(demo=None):
         if demo:
             if not shown:
                 show(True)
-            set_lines(demo)
+            set_lists(*demo)
             return 1000
         arena = user32.FindWindowW("UnityWndClass", "MTGA")
         if not arena:
@@ -350,23 +469,25 @@ def run_overlay(demo=None):
                 restart()
             return 2000
         if updater.setup and not notice.winfo_manager():
-            notice.pack(side="right", fill="y")
-        active = user32.GetForegroundWindow() in (arena, bar_hwnd, body_hwnd)
+            notice.pack(side="right", fill="y", before=handle)
+        active = user32.GetForegroundWindow() in (arena, *hwnds)
         if shown != active:
             show(active)
+        if active:  # a minimized Arena has no place to follow to
+            follow()
         if news:
-            set_lines([(line, None) for line in news])
+            set_lists([(line, None) for line in news], [])
             return 300
         if not game:
             try:
                 game, tail = Game(CardDB(LOG)), Tail(LOG)
             except (OSError, sqlite3.Error):
-                set_lines([("Waiting for Arena to finish loading or updating...", None)])
+                set_lists([("Waiting for Arena to finish loading or updating...", None)], [])
                 return 1000
         for line in tail.lines():
             for _ in game.feed(line):
                 pass
-        set_lines(render(game))
+        set_lists(*render(game))
         return 300
 
     def tick():

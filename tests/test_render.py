@@ -2,14 +2,15 @@ import pytest
 
 from sidekick.render import Row, render
 
-WAITING = [("Waiting for a draft pack or a game...", None)]
+WAITING = [("Waiting for a draft pack or a game...", None)], []
 
 
 def test_draft_pack(game):
     assert render(game) == WAITING
     list(game.feed('Draft.Notify {"SelfPick":2,"SelfPack":1,"PackCards":"104,101,106,999"}'))
     assert game.stats.set_code == "TST"
-    lines = render(game)
+    lines, deck = render(game)
+    assert not deck
     assert lines[0][0] == "Pack 1, pick 2"
     assert "average: 60.8%" in lines[2][0]
     # Best win rate first, cards without one last
@@ -19,34 +20,33 @@ def test_draft_pack(game):
     assert bolt == (60.04, pytest.approx(-0.73), False)
     assert ogre == (None, None, False)
     game.stats.rates = {}  # still loading
-    assert [rating for rating, card in render(game) if card] == [(None, None, False)] * 3
+    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False)] * 3
     list(game.feed("[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}"))
     assert render(game) == WAITING
 
 
 def test_detailed_logs_off(game):
     list(game.feed("DETAILED LOGS: DISABLED"))
-    assert "detailed logs are off" in render(game)[0][0]
+    assert "detailed logs are off" in render(game)[0][0][0]
     list(game.feed("DETAILED LOGS: ENABLED"))
     assert render(game) == WAITING
 
 
 def test_opponents_plays(game, opponent):
     opponent()
-    assert [t for t, _ in render(game)] == [
+    assert [t for t, _ in render(game)[0]] == [
         Row("Opponent: 2 open mana, 2 cards in hand", symbols=["R", "R"]), "",
         "On board or known", Row("Pinger", note="(battlefield): {T}: Pinger deals 1 damage to any target."), "",
         "Could be in hand, by mana needed",  # the number only on the first card that needs that much
         Row("Bolt", "1", symbols=["R"]), Row("Bargain", "2", "if discounted", ["4", "R"]),
         Row("Cycler", "", "{1}{R}, Discard this card: Draw two cards.", ["1", "R"]), Row("Stomp", symbols=["1", "R"])]
     opponent(hand=1)
-    assert render(game)[0][0].name.endswith("1 card in hand")
+    assert render(game)[0][0][0].name.endswith("1 card in hand")
 
 
 def test_deck(game, opponent):
     opponent()
     game.deck = [103, 103, 101, 104]
-    lines = [t for t, _ in render(game)]
-    assert lines[lines.index("Left in your deck (0)") + 1:] == [
-        "Next draw: 50% land, 25% creature",
+    assert [t for t, _ in render(game)[1]] == [
+        "Left in your deck (0)", "Next draw: 50% land, 25% creature",
         Row("Bolt", "1", symbols=["R"]), Row("Ogre", "1", symbols=["2", "R"]), Row("Mountain", "2", symbols=[])]
