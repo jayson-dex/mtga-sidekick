@@ -32,7 +32,7 @@ def render_deck(game):
         return []
     size, left = game.library()
     rows = sorted((cards[n] for n in left), key=lambda c: (LAND in c.types, c.cost[0] + len(c.cost[1]), c.name))
-    out = [("", None), (f"Left in your deck ({size})", None)]
+    out = [(f"Left in your deck ({size})", None)]
     if left:
         land, creature = (100 * sum(left[c.name] for c in rows if kind in c.types) / sum(left.values())
                           for kind in (LAND, CREATURE))
@@ -55,14 +55,14 @@ def shorten(text):
 
 
 def render(game):
-    """The overlay's lines as (text, Rating or Row, card or None)."""
+    """The overlay's lines as (text, Rating or Row, card or None). -> (upper list, lower list: your deck or empty)"""
     if game.logs_off:
         return [("Arena's detailed logs are off. In Arena: Options > Account >", None),
-                ("Detailed Logs (Plugin Support), then restart Arena.", None)]
+                ("Detailed Logs (Plugin Support), then restart Arena.", None)], []
     if game.pack:
-        return render_pack(game)
+        return render_pack(game), []
     if not game.active():
-        return [("Waiting for a draft pack or a game...", None)]
+        return [("Waiting for a draft pack or a game...", None)], []
     v = game.view()
     opponent = f"Opponent: {len(v['mana'])} open mana, {v['hand']} card{'s' * (v['hand'] != 1)} in hand"
     mana = sorted(map(unit_symbol, v["mana"]), key=lambda s: (COLORS + "C(*").index(s[0]))
@@ -77,4 +77,4 @@ def render(game):
         out += render_maybe(v["maybe"])
     elif not v["sure"]:
         out += [("", None), ("Nothing found at this mana", None)]
-    return out + render_deck(game)
+    return out, render_deck(game)

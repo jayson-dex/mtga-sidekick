@@ -1,25 +1,41 @@
 import pytest
 
 from sidekick import downloads
-from sidekick.window import drag, grabbed, load_layout, save_layout
+from sidekick.window import DOCK_WIDTH, dock, drag, grabbed, load_layout, save_layout, upper_height
 
-DEFAULT = (540, 500, 10)
+DEFAULT = (None, 10, 0.5)
 
 
-def test_layout_is_remembered(tmp_path, monkeypatch):
+@pytest.mark.parametrize("box", [None, (-300, 40, 700, 300)])
+def test_layout_is_remembered(tmp_path, monkeypatch, box):
     monkeypatch.setattr(downloads, "DATA", str(tmp_path / "data"))
     assert load_layout() == DEFAULT
-    save_layout(700, 300, 14)
-    assert load_layout() == (700, 300, 14)
+    save_layout(box, 14, 0.3)
+    assert load_layout() == (box, 14, 0.3)
 
 
 @pytest.mark.parametrize("text, layout", [
-    ("", DEFAULT), ("5", DEFAULT), ("[1, 2]", DEFAULT), ("[null, 2, 3]", DEFAULT),
-    ("[1, 1, 1]", (200, 100, 6)), ("[700, 300, 999]", (700, 300, 30))])
-def test_damaged_layout_file(tmp_path, monkeypatch, text, layout):
+    ("", DEFAULT), ("5", DEFAULT), ("{}", DEFAULT), ("[1, 2]", DEFAULT), ("[1, 2, null]", DEFAULT),
+    ('{"box": [1, 2], "font": 12}', DEFAULT), ('{"box": 5, "font": 12}', DEFAULT),
+    ("[700, 300, 14]", (None, 14, 0.5)),  # written by version 0.0.4
+    ('{"box": [5, 6, 1, 1], "font": 1}', ((5, 6, 200, 100), 6, 0.5)), ('{"box": null, "font": 999, "split": 7}', (None, 30, 1)),
+    ('{"box": null, "font": 12, "split": null}', DEFAULT)])
+def test_layout_file(tmp_path, monkeypatch, text, layout):
     monkeypatch.setattr(downloads, "DATA", str(tmp_path))
     (tmp_path / "window.json").write_text(text)
     assert load_layout() == layout
+
+
+@pytest.mark.parametrize("space, split, height", [
+    (600, 0.5, 300), (600, 0, 40), (600, 1, 560), (44, 0.9, 22)])  # neither list can disappear
+def test_upper_height(space, split, height):
+    assert upper_height(space, split) == height
+
+
+def test_dock():
+    assert dock(0, 0, 1920, 1080) == (0, 216, DOCK_WIDTH, 648)
+    assert dock(-1920, 50, 1600, 900) == (-1920, 230, DOCK_WIDTH, 540)  # Arena in a window on a second monitor
+    assert dock(0, 0, 160, 100) == (0, 20, DOCK_WIDTH, 100)
 
 
 @pytest.mark.parametrize("x, y, side", [
