@@ -84,6 +84,20 @@ def test_land_cannot_pay_for_its_own_tap_ability(opponent):
     assert len(opponent(lands=3, extra=draw)[1]) == 2
 
 
+def test_opponents_mana_from_nonlands(opponent):
+    def mana(ability, **permanent):
+        """One Mountain, and the Pinger's permanent with a mana ability."""
+        return opponent(lands=1, pinger=permanent, extra=[(30, "Activate_Mana", ability, 0)])
+
+    treasure = {"cardTypes": ["CardType_Artifact"], "hasSummoningSickness": True}  # only matters for creatures
+    count, _, maybe = mana(64, **treasure)
+    assert count == 2 and "Ambusher" in maybe  # needs green, which only the Treasure makes
+    assert mana(64, **treasure, isTapped=True)[0] == 1
+    assert mana(62)[0] == 2
+    assert mana(62, hasSummoningSickness=True)[0] == 1
+    assert mana(62, isTapped=True)[0] == 1
+
+
 def test_game_over(game, opponent):
     opponent()
     assert game.active()

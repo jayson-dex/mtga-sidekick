@@ -20,7 +20,8 @@ ABILITIES = [  # id, text, cost
     (7, "Flash", ""), (50, "{o1oR}, Discard this card: Draw two cards.", "o1oR"),
     (51, "This spell costs {o3} less to cast if you control a Giant.", ""),
     (60, "{oT}: CARDNAME deals 1 damage to any target.", ""), (61, "Equip {o1}", "o1"), (62, "{oT}: Add {oR}.", ""),
-    (63, "{oRoR}, {oT}: Draw a card.", "oRoR")]
+    (63, "{oRoR}, {oT}: Draw a card.", "oRoR"),
+    (64, "{oT}, Sacrifice this artifact: Add one mana of any color.", "")]
 
 
 @pytest.fixture(scope="session")
