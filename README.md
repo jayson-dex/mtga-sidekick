@@ -9,6 +9,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
   Cards that a permanent of theirs lets them cast as though they had flash are listed too.
   Bonus sheets count as part of the set. Booster contents come from
   [magic-sealed-data](https://github.com/taw/magic-sealed-data).
+  Cubes are recognized by their cards, once 17Lands publishes data for them.
   Cycling that only draws a card or fetches a land is left out.
   Below that are the cards that can still be in your library: your deck minus every card of yours seen elsewhere.
 
@@ -57,13 +58,15 @@ Local builds have no version and never update themselves.
 
 `python overlay.py --demo` shows a made-up list without Arena, to try the window.
 `python demo.py draft` (random first pick) and `python demo.py game` (random game, opponent has open mana) run
-the whole overlay without Arena running. Add a set code to change the set: `python demo.py game FDN`.
+the whole overlay without Arena running. Add a set code to change the set: `python demo.py game FDN`,
+or part of a cube's name: `python demo.py draft powered`.
 Add a card to give it to the opponent: `python demo.py game FDN "High Fae Trickster"`.
 `python -m pytest` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
 
 ## Limits
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.
 - In Premier Draft, the first pack may not show.
+- If a cube changed since 17Lands' last data, its new cards are missing from the hand guesses.
 - Convoke, free spells and mana filter lands are not counted, so an empty list is no guarantee.
 
 It only reads Arena's log and card database, and connects only to 17Lands' data

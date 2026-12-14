@@ -150,3 +150,21 @@ def test_game_over(game, opponent):
     assert game.active()
     opponent(stage="GameStage_GameOver")
     assert not game.active()
+
+
+def test_cube(game, opponent):
+    list(game.feed('Draft.Notify {"SelfPick":1,"SelfPack":1,"PackCards":"101,201,203,205,206,109,110,104"}'))
+    cube = game.stats
+    assert cube is game.cube and "Archive Bolt" in cube.names
+    opponent()
+    list(game.feed('matchGameRoomStateChangedEvent {"eventId": "CubeDraft_20260101"}'))
+    list(game.feed('{"deckCards":[101,201,103,103]}'))
+    assert game.cube is cube  # loaded once for the draft and its games
+    assert game.view()["maybe"] == []
+    cube.cards = ["Archive Bolt", "Ambusher"]
+    assert [c.name for c, *_ in game.view()["maybe"]] == ["Archive Bolt"]
+    list(game.feed(f'{{"deckCards":{[101] * 60}}}'))  # then a constructed game
+    assert game.cube is None and game.view()["maybe"] == []
+    list(game.feed('matchGameRoomStateChangedEvent {"eventId": "PremierDraft_TST_20260101"}'))
+    list(game.feed('{"deckCards":[101,103]}'))
+    assert game.cube is None and "Bolt" in [c.name for c, *_ in game.view()["maybe"]]

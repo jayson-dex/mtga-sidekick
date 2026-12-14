@@ -386,7 +386,7 @@ def run_overlay(demo=None):
 
     def hover():
         card, label = hovered()
-        path = card and images.path(card.grp)
+        path = card and images.path(card)
         if path and card.grp not in pictures:
             try:
                 image = Image.open(path)

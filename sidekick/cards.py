@@ -124,8 +124,19 @@ class CardDB:
             "or CollectorNumber = '0' and ifnull(DigitalReleaseSet, '') = '' "
             f"and ExpansionCode in ({','.join('?' * len(sheets))})) order by ExpansionCode=?",
             (set_code, set_code, *bonus, *sheets, set_code))
-        grps = {r[0] for r in rows}
-        cards = {c.name: c for c in (self.card(r[0]) for r in rows)}
+        return self.with_halves([r[0] for r in rows])
+
+    def named(self, names):
+        """The same for a list of card names. Prefers the original to Alchemy's rebalanced version of the same name.
+        Not only primary cards: Arena doesn't mark some that it renamed, like those of Through the Omenpaths."""
+        rows = self.query(
+            "select Loc, GrpId from Cards join Localizations_enUS on LocId=TitleId where IsToken=0 "
+            f"and Loc in ({','.join('?' * len(names))}) order by IsPrimaryCard, ExpansionCode like 'Y__' desc", names)
+        return self.with_halves(list(dict(rows).values()))
+
+    def with_halves(self, grps):
+        """-> {name: card} without lands, with the cards' other halves"""
+        cards = {c.name: c for c in map(self.card, grps)}
         # Halves castable from hand: split 5, Adventure 7, modal back 9, Omen 17. They borrow the whole card's image.
         halves = self.query(
             "select GrpId, LinkedFaceGrpIds from Cards where IsToken=0 and IsPrimaryCard=0 "
@@ -138,7 +149,10 @@ class CardDB:
         return {n: c for n, c in cards.items() if LAND not in c.types or c.hand}
 
     def set_of(self, grps):
-        """The set most of these cards belong to."""
+        """The set more than half of these cards belong to, None for a cube."""
         rows = self.query(
-            f"select ExpansionCode from Cards where GrpId in ({','.join('?' * len(grps))})", grps)
-        return Counter(r[0] for r in rows).most_common(1)[0][0] if rows else None
+            f"select GrpId, ExpansionCode from Cards where GrpId in ({','.join('?' * len(grps))})", grps)
+        sets = dict(rows)
+        codes = [sets[g] for g in grps if g in sets]
+        code, count = Counter(codes).most_common(1)[0] if codes else (None, 0)
+        return code if count > len(codes) / 2 else None
