@@ -22,6 +22,7 @@ def test_card(db):
 def test_set_of(db):
     assert db.set_of([101, 102, 109]) == "TST"
     assert db.set_of([999]) is None
+    assert db.set_of([101, 109]) is None  # no set has most of them
 
 
 def test_pool(db):
@@ -55,3 +56,10 @@ def test_spells_covered_by_a_flash_ability(db):
 def test_pool_with_bonus_sheets(db):
     # 201 by its number; Source has none, so its whole sheet; of the Special Guests only this set's
     assert set(db.pool("TST", ["ARC:201", "SRC:7", "SPG:3"])) - set(db.pool("TST")) == {"Archive Bolt", "Source"}
+
+
+def test_pool_by_names(db):
+    pool = db.named(["Archive Bolt", "Giant", "Mountain", "Alchemist", "Not on Arena"])
+    assert set(pool) == {"Archive Bolt", "Giant", "Stomp", "Alchemist"}
+    assert set(db.named(["Roast"])) == {"Roast"}  # not marked as a primary card
+    assert db.named([]) == {}

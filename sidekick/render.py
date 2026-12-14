@@ -70,8 +70,8 @@ def render(game):
     if v["sure"]:
         out += [("", None), ("On board or known", None)]
         out += [(Row(card.name, note=shorten(t.removeprefix(card.name).strip())), card) for t, card in v["sure"]]
-    if not game.set_code:
-        out += [("", None), ("Not a Limited event: hand guesses off", None)]
+    if not game.set_code and not game.pool:
+        out += [("", None), (game.cube.status if game.cube else "Not a Limited event: hand guesses off", None)]
     elif v["maybe"]:
         out += [("", None), ("Could be in hand, by mana needed", None)]
         out += render_maybe(v["maybe"])
