@@ -60,7 +60,8 @@ class Game:
         if offered:
             self.pack = offered
             code = self.db.set_of(offered[2])
-            if code and (not self.stats or self.stats.set_code != code):
+            # The last cards of a pack can all be from a bonus sheet; a new draft starts with a big pack.
+            if code and (not self.stats or self.stats.set_code != code and len(offered[2]) >= 8):
                 self.stats = Stats(code)
         elif re.search(r"==> \w*Draft(Make)?Pick\b", line):
             self.pack = None

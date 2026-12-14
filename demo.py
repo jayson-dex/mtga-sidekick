@@ -1,7 +1,7 @@
 """Try the overlay without Arena running: shows a made-up draft pack or game, different on every start.
 
 demo.py draft [SET]     pack 1, pick 1
-demo.py game [SET]      a game in which the opponent has mana open
+demo.py game [SET [CARD]]  a game in which the opponent has mana open, and the permanent CARD if given
 
 Arena must be installed, its card database is used. SET is a set code like TDM.
 """
@@ -36,18 +36,26 @@ def mana_cost(text):
     return cost + ([{"color": ["ManaColor_Generic"], "count": generic}] if generic else [])
 
 
+def abilities(db, grp):
+    ids = db.query("select AbilityIds from Cards where GrpId=?", (grp,))[0][0]
+    return [int(a.split(":")[0]) for a in ids.split(",") if a]
+
+
 def activated(db, grp):
     """(id, mana cost) of a permanent's activated abilities, without mana abilities."""
-    ids = db.query("select AbilityIds from Cards where GrpId=?", (grp,))[0][0]
-    for aid in (int(a.split(":")[0]) for a in ids.split(",") if a):
+    for aid in abilities(db, grp):
         head, colon, effect = db.ability(aid)[0].partition(":")
         if head.startswith("{o") and colon and "Add " not in effect and "this card" not in head:
             yield aid, db.query("select OldSchoolManaText from Abilities where Id=?", (aid,))[0][0] or ""
 
 
-def game(db, code):
-    """Log lines of a running game in which the opponent has at least one untapped land."""
+def game(db, code, permanent=None):
+    """Log lines of a running game in which the opponent has at least one untapped land.
+    permanent: name of a card the opponent controls, with 7 untapped lands to make use of it."""
     pool = list(db.pool(code).values())
+    chosen = [c for c in pool if c.name == permanent]
+    if permanent and not chosen:
+        sys.exit(f"{code} has no card {permanent}")
     basics = {}
     for color, name in BASICS.items():
         rows = db.query("select GrpId from Cards join Localizations_enUS on LocId=TitleId where Loc=? limit 1", (name,))
@@ -76,14 +84,18 @@ def game(db, code):
     colors = random.sample(list(basics), min(2, len(basics)))
     lands = random.randint(2, 7)
     untapped = random.randint(1, lands)
+    if chosen:
+        colors = sorted(chosen[0].colors & set(basics)) or colors
+        lands = untapped = 7
     for n in range(lands):
         color = colors[n % len(colors)]
         iid = add(battlefield, OPPONENT, basics[color], isTapped=n >= untapped)
         if n < untapped:
             act(iid, "Activate_Mana", ADD_MANA[color])
-    creatures = [c for c in playable(colors) if CREATURE in c.types]
-    for card in random.sample(creatures, min(random.randint(1, 3), len(creatures))):
-        iid = add(battlefield, OPPONENT, card.grp, cardTypes=["CardType_Creature"])
+    creatures = [c for c in playable(colors) if CREATURE in c.types and c not in chosen]
+    for card in chosen + random.sample(creatures, min(random.randint(1, 3), len(creatures))):
+        iid = add(battlefield, OPPONENT, card.grp, cardTypes=["CardType_Creature"] if CREATURE in card.types else [],
+                  uniqueAbilities=[{"grpId": a} for a in abilities(db, card.grp)])
         for ability, cost in activated(db, card.grp):
             act(iid, "Activate", ability, mana_cost(cost))
     for _ in range(random.randint(1, 7)):
@@ -111,7 +123,7 @@ def game(db, code):
 SCENARIOS = {"draft": draft, "game": game}
 
 
-def main(scenario, code="TDM"):
+def main(scenario, code="TDM", *card):
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # tkinter would swallow Ctrl+C
     db = CardDB(window.LOG)
     if not db.pool(code):
@@ -121,7 +133,7 @@ def main(scenario, code="TDM"):
     with tempfile.TemporaryDirectory() as folder:
         window.LOG = os.path.join(folder, "Player.log")
         with open(window.LOG, "w", encoding="utf-8") as f:
-            f.write("\n".join([install.strip(), *SCENARIOS[scenario](db, code)]) + "\n")
+            f.write("\n".join([install.strip(), *SCENARIOS[scenario](db, code, *card)]) + "\n")
         # Pretend Arena is the active window and no other overlay is running.
         ctypes.windll.user32.FindWindowW = lambda *_: 1
         ctypes.windll.user32.GetForegroundWindow = lambda: 1
@@ -130,6 +142,6 @@ def main(scenario, code="TDM"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3) or sys.argv[1] not in SCENARIOS:
+    if not 2 <= len(sys.argv) <= 4 or sys.argv[1] not in SCENARIOS:
         sys.exit(__doc__)
-    main(sys.argv[1], *map(str.upper, sys.argv[2:]))
+    main(sys.argv[1], *map(str.upper, sys.argv[2:3]), *sys.argv[3:])

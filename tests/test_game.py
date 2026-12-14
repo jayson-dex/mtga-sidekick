@@ -62,6 +62,16 @@ def test_opponents_plays(opponent):
     assert opponent(tapped=2) == (0, [PING], [])
 
 
+def test_last_cards_of_a_pack_do_not_change_the_set(game):
+    def offer(*grps):
+        list(game.feed(f'Draft.Notify {{"SelfPick":1,"SelfPack":1,"PackCards":"{",".join(map(str, grps))}"}}'))
+        return game.stats.set_code
+
+    assert offer(*[101] * 12, 201) == "TST"
+    assert offer(201) == "TST"  # only a bonus sheet card is left
+    assert offer(*[201, 202] * 4) == "ARC"  # another draft
+
+
 def test_bonus_sheet_arrives_during_the_game(game, opponent):
     assert "Archive Bolt" not in opponent()[2]
     game.bonus.cards = ["ARC:201"]
