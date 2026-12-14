@@ -10,6 +10,7 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter
 
@@ -22,8 +23,11 @@ truststore.inject_into_ssl()
 
 DATA = os.path.expandvars(r"%LOCALAPPDATA%\MTGA Sidekick")
 GAME_DATA = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{}.{}.csv.gz"
+EVENTS = "PremierDraftCombined", "PremierDraft"
+SETS = "https://www.17lands.com/data/filters"
 BOOSTERS = "https://raw.githubusercontent.com/taw/magic-sealed-data/master/sealed_basic_data.json"
 CARD_IMAGE = "https://api.scryfall.com/cards/arena/{}?format=image&version=normal"
+NAMED_IMAGE = "https://api.scryfall.com/cards/named?exact={}&format=image&version=normal"
 RELEASES = "https://api.github.com/repos/jayson-dex/mtga-sidekick/releases/latest"
 MIN_SAMPLE = 500  # games in hand; below this a win rate is mostly noise
 
@@ -83,9 +87,9 @@ class Stats:
 
     def download(self, cached):
         """-> (rates, last modified), or None if there is no data or the cache is current"""
-        for event in ("PremierDraftCombined", "PremierDraft"):
+        for event in EVENTS:
             request = urllib.request.Request(
-                GAME_DATA.format(self.set_code, event), headers={"User-Agent": "mtga-sidekick"})
+                GAME_DATA.format(self.set_code.replace(" ", "_"), event), headers={"User-Agent": "mtga-sidekick"})
             if cached:
                 request.add_header("If-Modified-Since", email.utils.formatdate(cached, usegmt=True))
             try:
@@ -98,6 +102,80 @@ class Stats:
                 if e.code not in (403, 404):
                     raise
         return None
+
+
+def download_cubes():
+    """-> {17Lands' name of a cube: its cards}, for those with public game data"""
+    headers = {"User-Agent": "mtga-sidekick"}
+    with urllib.request.urlopen(urllib.request.Request(SETS, headers=headers), timeout=60) as reply:
+        names = [n for n in json.load(reply)["expansions"] if not n.isupper()]  # sets are codes like TDM
+    cubes = {}
+    for name in names:
+        for event in EVENTS:
+            try:
+                url = GAME_DATA.format(name.replace(" ", "_"), event)
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as reply:
+                    head = gzip.open(reply).readline().decode("utf-8")  # only fetches the start of the file
+            except urllib.error.HTTPError as e:
+                if e.code not in (403, 404):
+                    raise
+            else:
+                cubes[name] = [column[5:] for column in next(csv.reader([head])) if column.startswith("deck_")]
+                break
+    return cubes
+
+
+def load_cubes():
+    """download_cubes(), at most once a day"""
+    path, cubes = os.path.join(DATA, "cubes.json"), {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            cubes = json.load(f)
+        if time.time() - os.path.getmtime(path) < 24 * 3600:
+            return cubes
+    except (OSError, ValueError):
+        pass
+    try:
+        cubes = download_cubes()
+        os.makedirs(DATA, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(cubes, f)
+    except Exception:  # an old list is better than none
+        log_error()
+    return cubes
+
+
+def find_cube(names, cubes):
+    """The cube that has most of these cards, or None if all lack more than a fifth. Cubes change a little over time."""
+    found = {cube: len(names & set(cards)) for cube, cards in cubes.items()}
+    best = max(found, key=found.get, default=None)
+    return best if best and found[best] >= 0.8 * len(names) else None
+
+
+class Cube(Stats):
+    """Cards and win rates of an event that isn't about one set. Recognized by its cards, as Arena's name for it
+    says little."""
+
+    def __init__(self, names):
+        """names: cards seen in the event"""
+        self.names, self.cards, self.status = names, [], "Loading this event's card list..."
+        super().__init__(None)
+
+    def load(self):
+        cubes = load_cubes()
+        self.set_code = find_cube(self.names, cubes)
+        if self.set_code:
+            self.cards = cubes[self.set_code]
+            super().load()
+        else:
+            self.note = "17Lands has no data for this event yet"
+            self.status = "No card list for this event yet: hand guesses off"
+
+    def fits(self, names):
+        """Can these cards be from the same event? Always while loading."""
+        if self.cards:
+            return find_cube(names, {"this": self.cards}) is not None
+        return self.status.startswith("Loading")
 
 
 def bonus_cards(boosters, set_code):
@@ -146,31 +224,39 @@ class Images:
     def __init__(self):
         self.failed, self.busy = set(), False
 
-    def path(self, grp):
+    def path(self, card):
         """Image file of a card, or None while it isn't available. Call again until it is."""
-        path = os.path.join(DATA, "cards", f"{grp}.jpg")
+        path = os.path.join(DATA, "cards", f"{card.grp}.jpg")
         if os.path.exists(path):
             return path
-        if not self.busy and grp not in self.failed:
+        if not self.busy and card.grp not in self.failed:
             self.busy = True
-            threading.Thread(target=self.load, args=(grp, path), daemon=True).start()
+            threading.Thread(target=self.load, args=(card, path), daemon=True).start()
         return None
 
-    def load(self, grp, path):
+    def load(self, card, path):
         try:
-            request = urllib.request.Request(
-                CARD_IMAGE.format(grp), headers={"User-Agent": "mtga-sidekick", "Accept": "*/*"})
-            with urllib.request.urlopen(request, timeout=15) as reply:
-                data = reply.read()
+            try:
+                data = self.download(CARD_IMAGE.format(card.grp))
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                # Scryfall lacks the Arena id of many older cards, like those only in cubes.
+                data = self.download(NAMED_IMAGE.format(urllib.parse.quote(card.name)))
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".part", "wb") as f:
                 f.write(data)
             os.replace(path + ".part", path)
         except Exception:  # a background thread has no one else to report to
-            self.failed.add(grp)
+            self.failed.add(card.grp)
             log_error()
         finally:
             self.busy = False
+
+    def download(self, url):
+        request = urllib.request.Request(url, headers={"User-Agent": "mtga-sidekick", "Accept": "*/*"})
+        with urllib.request.urlopen(request, timeout=15) as reply:
+            return reply.read()
 
 
 def newer(tag, version):

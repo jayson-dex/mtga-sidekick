@@ -44,6 +44,14 @@ def test_opponents_plays(game, opponent):
     assert render(game)[0][0][0].name.endswith("1 card in hand")
 
 
+def test_event_without_a_set(game, opponent):
+    opponent()
+    list(game.feed('matchGameRoomStateChangedEvent {"eventId": "Play"}'))
+    assert "Not a Limited event: hand guesses off" in str(render(game))
+    list(game.feed('{"deckCards":[101,103]}'))
+    assert "Loading..." in str(render(game))
+
+
 def test_deck(game, opponent):
     opponent()
     game.deck = [103, 103, 101, 104]

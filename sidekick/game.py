@@ -4,10 +4,12 @@ import re
 from collections import Counter
 
 from sidekick.cards import covers, flash_grant, readable
-from sidekick.downloads import Bonus, Stats
+from sidekick.downloads import Bonus, Cube, Stats
 from sidekick.mana import COLOR_NAMES, action_cost, can_pay, cost_symbols, produced
 
 HASTE = 9
+BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest"}
+CONSTRUCTED = 60  # cards; Limited decks are smaller
 SEEN_ZONES = {f"ZoneType_{z}" for z in ("Hand", "Battlefield", "Graveyard", "Exile", "Stack")}
 SORCERY_SPEED = re.compile(
     r"as a sorcery|^(Station|Equip|Reconfigure|Saddle|Level up|Unearth|Embalm|Eternalize|Encore|Scavenge|Outlast)\b", re.I)
@@ -40,6 +42,7 @@ class Game:
         self.me = None
         self.set_code = None
         self.pool, self.bonus, self.in_pool = {}, None, []
+        self.cube = None  # instead of set_code and bonus in events that aren't about one set
         self.pack = None  # draft pack waiting for a pick
         self.deck = []
         self.stats = None
@@ -63,13 +66,19 @@ class Game:
             # The last cards of a pack can all be from a bonus sheet; a new draft starts with a big pack.
             if code and (not self.stats or self.stats.set_code != code and len(offered[2]) >= 8):
                 self.stats = Stats(code)
+            elif not code and (not self.stats or len(offered[2]) >= 8):
+                self.stats = self.cube = self.find_cube(offered[2])
         elif re.search(r"==> \w*Draft(Make)?Pick\b", line):
             self.pack = None
         event = re.search(r'"eventId": ?"([^"]+)"', line)
         if event and "matchGameRoomStateChangedEvent" in line:
             self.pack = None
             self.load_set(event[1])
-        self.deck = parse_deck(line) or self.deck
+        deck = parse_deck(line)
+        if deck:
+            self.deck = deck
+            if not self.set_code:
+                self.cube = self.find_cube(deck) if len(deck) < CONSTRUCTED else None
         if '"greToClientEvent"' not in line:
             return
         try:
@@ -82,6 +91,10 @@ class Game:
             if "gameStateMessage" in m:
                 self.apply(m["gameStateMessage"])
                 yield m["gameStateMessage"]
+
+    def find_cube(self, grps):
+        names = {c.name for c in map(self.db.card, grps) if c and c.name not in BASICS}
+        return self.cube if self.cube and self.cube.fits(names) else Cube(names)
 
     def load_set(self, event):
         code = next((t for t in event.split("_")
@@ -200,9 +213,11 @@ class Game:
 
     def view(self):
         """-> dict with mana (what each open mana can be), sure [(text, card)], maybe [(card, note, mana needed, symbols)]"""
-        if self.bonus and self.bonus.cards != self.in_pool:  # they arrive in the background
-            bonus = self.bonus.cards
-            self.pool, self.in_pool = self.db.pool(self.set_code, bonus), bonus
+        source = self.bonus if self.set_code else self.cube
+        cards = source.cards if source else []
+        if cards != self.in_pool:  # they arrive in the background
+            self.pool = self.db.pool(self.set_code, cards) if self.set_code else self.db.named(cards)
+            self.in_pool = cards
         sources = self.mana()
         units = [u for s in sources.values() for u in s]
         grants = self.flash_grants()
