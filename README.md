@@ -6,6 +6,9 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
   [17Lands public game data](https://www.17lands.com/public_datasets) (CC BY 4.0).
 - **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
   and every instant, flash card or discard/cycling effect of the set they could be holding.
+  Cards that a permanent of theirs lets them cast as though they had flash are listed too.
+  Bonus sheets count as part of the set. Booster contents come from
+  [magic-sealed-data](https://github.com/taw/magic-sealed-data).
   Cycling that only draws a card or fetches a land is left out.
   Below that are the cards that can still be in your library: your deck minus every card of yours seen elsewhere.
 
