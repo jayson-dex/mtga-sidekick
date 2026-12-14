@@ -62,6 +62,12 @@ def test_opponents_plays(opponent):
     assert opponent(tapped=2) == (0, [PING], [])
 
 
+def test_bonus_sheet_arrives_during_the_game(game, opponent):
+    assert "Archive Bolt" not in opponent()[2]
+    game.bonus.cards = ["ARC:201"]
+    assert "Archive Bolt" in opponent()[2]
+
+
 def test_opponents_creature_that_cannot_tap(opponent):
     assert opponent(pinger={"isTapped": True})[1] == []
     assert opponent(pinger={"hasSummoningSickness": True})[1] == []
@@ -76,6 +82,37 @@ def test_opponents_revealed_hand(opponent):
 
 def test_opponent_casts_only_instants_from_exile(opponent):
     assert opponent(exile=[101, 104], extra=[(50, "Cast", 0, 1), (51, "Cast", 0, 1)])[1] == [PING, "Bolt (exile): cast"]
+
+
+def test_opponents_permanent_gives_flash(opponent):
+    usual = opponent()[2]
+    first_creature = {"uniqueAbilities": [{"grpId": 70}]}  # and costs {2} less
+    with_creatures = sorted([*usual, "Giant", "Ogre", "Pinger"])
+    assert opponent(pinger=first_creature)[2] == with_creatures  # Cycler still costs too much
+    assert opponent(pinger=first_creature, stack=[101])[2] == with_creatures  # not a creature spell
+    assert opponent(pinger={**first_creature, "controllerSeatId": 1})[2] == usual
+    # sorceries, also as half of a card, and Giants
+    by_kind = {"uniqueAbilities": [{"grpId": 71}]}
+    assert opponent(pinger=by_kind)[2] == sorted([*usual, "Roast"])
+    assert opponent(lands=3, pinger=by_kind, revealed=[106, 104], exile=[106, 104], extra=[
+        (50, "Cast", 0, 1), (51, "Cast", 0, 1)])[1] == [PING, "Giant (exile): cast", "Giant (in hand)"]
+
+
+def test_only_the_first_creature_each_turn_has_flash(game):
+    def creatures(turn, **stack):
+        """After a log line that has only what changed."""
+        game.apply({"turnInfo": {"turnNumber": turn}, "gameObjects": [
+            {"instanceId": 60, "grpId": 104, "ownerSeatId": 2, "type": "GameObjectType_Card", **stack}]})
+        return game.flash_grants()
+
+    game.me = 1
+    game.apply({"type": "GameStateType_Full", "turnInfo": {"turnNumber": 1}, "gameObjects": [
+        {"instanceId": 30, "grpId": 110, "zoneId": 1, "ownerSeatId": 2, "uniqueAbilities": [{"grpId": 70}]}],
+        "zones": [{"zoneId": 1, "type": "ZoneType_Battlefield"}, {"zoneId": 4, "type": "ZoneType_Stack"}]})
+    assert creatures(1, zoneId=4, ownerSeatId=1) == [(["creature"], 2)]  # yours
+    assert creatures(1, zoneId=4) == []
+    assert creatures(1, zoneId=1) == []  # resolved
+    assert creatures(2, zoneId=1) == [(["creature"], 2)]
 
 
 def test_land_cannot_pay_for_its_own_tap_ability(opponent):

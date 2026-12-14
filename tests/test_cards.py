@@ -1,4 +1,4 @@
-from sidekick.cards import Card, hand_abilities
+from sidekick.cards import Card, covers, flash_grant, hand_abilities
 
 
 def test_abilities_used_by_discarding_the_card():
@@ -11,7 +11,8 @@ def test_abilities_used_by_discarding_the_card():
 
 
 def test_card(db):
-    assert db.card(101) == Card(101, "Bolt", ["4"], {"R"}, (0, [{"R"}]), True, 0, [], [], ["R"])
+    assert db.card(101) == Card(101, "Bolt", ["4"], {"R"}, (0, [{"R"}]), True, 0, [], [], ["R"], {"instant"})
+    assert db.card(104).kinds == {"creature", "ogre", "warrior"}
     assert db.card(102).instant  # flash
     assert not db.card(104).instant
     assert db.card(108).discount == 3
@@ -25,5 +26,32 @@ def test_set_of(db):
 
 def test_pool(db):
     pool = db.pool("TST")
-    assert set(pool) == {"Bolt", "Ambusher", "Ogre", "Cycler", "Giant", "Stomp", "Bargain", "Pinger"}  # no plain lands
+    assert set(pool) == {"Bolt", "Ambusher", "Ogre", "Cycler", "Giant", "Stomp", "Bargain", "Pinger", "Roast",
+                         "Guest"}  # no plain lands
     assert pool["Stomp"].grp == 106  # an Adventure shows the whole card's image
+
+
+def test_abilities_that_give_spells_flash():
+    assert flash_grant("The first creature spell you cast each turn costs {o2} less to cast and can be cast"
+                       " as though it had flash.") == (["creature"], True, 2)
+    assert flash_grant("You may cast spells as though they had flash.") == ([""], False, 0)
+    assert flash_grant("You may cast sorcery spells and Dragon spells as though they had flash.") == (
+        ["sorcery", "dragon"], False, 0)
+    assert flash_grant("You may cast the first creature spell you cast each turn as though it had flash.") == (
+        ["creature"], True, 0)
+    for text in ("Flash", "When CARDNAME dies, you may cast Dinosaur spells this turn as though they had flash.",
+                 "You may cast CARDNAME as though it had flash if you pay {o2} more to cast it."):
+        assert flash_grant(text) is None
+
+
+def test_spells_covered_by_a_flash_ability(db):
+    bolt, ogre, land = map(db.card, (101, 104, 103))
+    assert covers([""], ogre) and not covers([""], land)
+    assert covers(["noncreature"], bolt) and not covers(["noncreature"], ogre)
+    assert covers(["sorcery", "ogre"], ogre) and not covers(["sorcery", "ogre"], bolt)
+    assert covers(["ogre creature"], ogre) and not covers(["legendary creature"], ogre)
+
+
+def test_pool_with_bonus_sheets(db):
+    # 201 by its number; Source has none, so its whole sheet; of the Special Guests only this set's
+    assert set(db.pool("TST", ["ARC:201", "SRC:7", "SPG:3"])) - set(db.pool("TST")) == {"Archive Bolt", "Source"}
