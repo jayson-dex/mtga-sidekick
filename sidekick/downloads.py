@@ -115,8 +115,9 @@ def download_cubes():
         for event in EVENTS:
             try:
                 url = GAME_DATA.format(name.replace(" ", "_"), event)
-                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as reply:
-                    head = gzip.open(reply).readline().decode("utf-8")  # only fetches the start of the file
+                request = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(request, timeout=60) as reply, gzip.open(reply) as data:
+                    head = data.readline().decode("utf-8")  # only fetches the start of the file
             except urllib.error.HTTPError as e:
                 if e.code not in (403, 404):
                     raise

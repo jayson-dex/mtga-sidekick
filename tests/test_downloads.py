@@ -3,6 +3,7 @@ import io
 import json
 import os
 import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -123,7 +124,7 @@ def test_image_is_found_by_name_if_scryfall_lacks_the_id(tmp_path, monkeypatch):
         card = SimpleNamespace(grp=grp, name=name)
         images.path(card)  # starts the download
         path = images.path(card)
-        assert (open(path, "rb").read() if path else None) == picture
+        assert (Path(path).read_bytes() if path else None) == picture
     assert images.failed == {3}
 
 

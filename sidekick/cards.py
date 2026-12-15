@@ -21,7 +21,7 @@ FLASH_GRANT = re.compile(
     r"|The first (?:(?P<first>.+) )?spell you cast each turn (?:costs \{o(?P<less>\d+)\} less to cast and )?"
     r"can be cast as though it had flash\.?"
     r"|You may cast the first (?:(?P<one>.+) )?spell you cast each turn as though it had flash\.?",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -30,9 +30,9 @@ def hand_abilities(texts):
     cycled = " ".join(t for t in texts.values() if re.match(r"When you cycle (CARDNAME|this card)", t))
     out = {}
     for aid, text in texts.items():
-        if re.search(r"discard (CARDNAME|this card)\b[^:\"]*:", text, re.I):
+        if re.search(r"discard (CARDNAME|this card)\b[^:\"]*:", text, re.IGNORECASE):
             out[aid] = text
-        elif cycled and re.match(r"[\w ]*cycling\b", text, re.I):
+        elif cycled and re.match(r"[\w ]*cycling\b", text, re.IGNORECASE):
             out[aid] = f"{text}. {cycled}"
     return out
 

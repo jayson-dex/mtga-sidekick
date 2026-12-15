@@ -116,10 +116,10 @@ def opponent(game):
     """Puts the game in a state where the opponent (seat 2) has Mountains and a Pinger. -> (mana, sure, maybe)"""
     list(game.feed('matchGameRoomStateChangedEvent {"eventId": "PremierDraft_TST_20260101"}'))
 
-    def state(lands=2, tapped=0, pinger={}, revealed=(), hand=2, exile=(), extra=(), stage="", stack=(), turn=1):
+    def state(lands=2, tapped=0, pinger=None, revealed=(), hand=2, exile=(), extra=(), stage="", stack=(), turn=1):
         """extra: actions as (instance, kind, ability, red mana cost); exiled cards are instances 50, 51..., the stack 60, 61..."""
         objs = [{"instanceId": 20 + n, "grpId": 103, "zoneId": 1, "isTapped": n < tapped} for n in range(lands)]
-        objs.append({"instanceId": 30, "grpId": 110, "zoneId": 1, "cardTypes": ["CardType_Creature"], **pinger})
+        objs.append({"instanceId": 30, "grpId": 110, "zoneId": 1, "cardTypes": ["CardType_Creature"], **(pinger or {})})
         objs += [{"instanceId": 40 + n, "grpId": g, "zoneId": 2} for n, g in enumerate(revealed)]
         objs += [{"instanceId": 50 + n, "grpId": g, "zoneId": 3} for n, g in enumerate(exile)]
         objs += [
