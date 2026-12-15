@@ -1,0 +1,6 @@
+pillow
+truststore
+pytest
+ruff==0.17.7
+towncrier
+pyinstaller
