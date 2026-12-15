@@ -14,7 +14,7 @@ CONSTRUCTED = 60  # cards; Limited decks are smaller
 SEEN_ZONES = {f"ZoneType_{z}" for z in ("Hand", "Battlefield", "Graveyard", "Exile", "Stack")}
 SORCERY_SPEED = re.compile(
     r"as a sorcery|^(Station|Equip|Reconfigure|Saddle|Level up|Unearth|Embalm|Eternalize|Encore|Scavenge|Outlast)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 

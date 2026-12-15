@@ -62,6 +62,8 @@ the whole overlay without Arena running. Add a set code to change the set: `pyth
 or part of a cube's name: `python demo.py draft powered`.
 Add a card to give it to the opponent: `python demo.py game FDN "High Fae Trickster"`.
 `python -m pytest` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
+It also checks the code style with [Ruff](https://docs.astral.sh/ruff/) (`python -m pip install ruff==0.17.7`).
+Before committing, run `python -m ruff check --fix` and `python -m ruff format`.
 
 ## Limits
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.

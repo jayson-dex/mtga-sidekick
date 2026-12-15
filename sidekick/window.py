@@ -123,7 +123,9 @@ def run_overlay(demo=None):
     import tkinter as tk
     from ctypes import wintypes
     from tkinter.font import Font
+
     from PIL import Image, ImageTk
+
     from sidekick.pane import Pane
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
