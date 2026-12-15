@@ -6,6 +6,7 @@ demo.py game [SET [CARD]]  a game in which the opponent has mana open, and the p
 Arena must be installed, its card database is used. SET is a set code like TDM,
 or part of a cube's name like powered.
 """
+
 import ctypes
 import json
 import os
@@ -75,13 +76,30 @@ def game(db, code, permanent=None):
         iid = 100 + sum(map(len, zones.values()))
         zones.setdefault((zone, owner), []).append(iid)
         if grp:
-            objects.append({"instanceId": iid, "grpId": grp, "type": "GameObjectType_Card", "ownerSeatId": owner,
-                            "zoneId": zone + 10 * owner, **more})
+            objects.append(
+                {
+                    "instanceId": iid,
+                    "grpId": grp,
+                    "type": "GameObjectType_Card",
+                    "ownerSeatId": owner,
+                    "zoneId": zone + 10 * owner,
+                    **more,
+                }
+            )
         return iid
 
     def act(iid, kind, ability, cost=()):
-        actions.append({"seatId": OPPONENT, "action": {"instanceId": iid, "actionType": f"ActionType_{kind}",
-                                                       "abilityGrpId": ability, "manaCost": list(cost)}})
+        actions.append(
+            {
+                "seatId": OPPONENT,
+                "action": {
+                    "instanceId": iid,
+                    "actionType": f"ActionType_{kind}",
+                    "abilityGrpId": ability,
+                    "manaCost": list(cost),
+                },
+            }
+        )
 
     def playable(colors):
         return [c for c in cards if c.colors <= set(colors)]
@@ -101,8 +119,13 @@ def game(db, code, permanent=None):
             act(iid, "Activate_Mana", ADD_MANA[color])
     creatures = [c for c in playable(colors) if CREATURE in c.types and c not in chosen]
     for card in chosen + random.sample(creatures, min(random.randint(1, 3), len(creatures))):
-        iid = add(battlefield, OPPONENT, card.grp, cardTypes=["CardType_Creature"] if CREATURE in card.types else [],
-                  uniqueAbilities=[{"grpId": a} for a in abilities(db, card.grp)])
+        iid = add(
+            battlefield,
+            OPPONENT,
+            card.grp,
+            cardTypes=["CardType_Creature"] if CREATURE in card.types else [],
+            uniqueAbilities=[{"grpId": a} for a in abilities(db, card.grp)],
+        )
         for ability, cost in activated(db, card.grp):
             act(iid, "Activate", ability, mana_cost(cost))
     for _ in range(random.randint(1, 7)):
@@ -118,13 +141,28 @@ def game(db, code, permanent=None):
         add(library, ME)
 
     names = {battlefield: "Battlefield", hand: "Hand", library: "Library"}
-    state = {"type": "GameStateType_Full", "gameObjects": objects, "actions": actions, "zones": [
-        {"zoneId": zone + 10 * owner, "type": f"ZoneType_{names[zone]}", "ownerSeatId": owner, "objectInstanceIds": ids}
-        for (zone, owner), ids in zones.items()]}
-    messages = [{"type": "GREMessageType_ConnectResp", "systemSeatIds": [ME], "deckCards": deck},
-                {"type": "GREMessageType_GameStateMessage", "gameStateMessage": state}]
-    return [f'matchGameRoomStateChangedEvent {{"eventId": "PremierDraft_{code}_20260101"}}',
-            json.dumps({"greToClientEvent": {"greToClientMessages": messages}})]
+    state = {
+        "type": "GameStateType_Full",
+        "gameObjects": objects,
+        "actions": actions,
+        "zones": [
+            {
+                "zoneId": zone + 10 * owner,
+                "type": f"ZoneType_{names[zone]}",
+                "ownerSeatId": owner,
+                "objectInstanceIds": ids,
+            }
+            for (zone, owner), ids in zones.items()
+        ],
+    }
+    messages = [
+        {"type": "GREMessageType_ConnectResp", "systemSeatIds": [ME], "deckCards": deck},
+        {"type": "GREMessageType_GameStateMessage", "gameStateMessage": state},
+    ]
+    return [
+        f'matchGameRoomStateChangedEvent {{"eventId": "PremierDraft_{code}_20260101"}}',
+        json.dumps({"greToClientEvent": {"greToClientMessages": messages}}),
+    ]
 
 
 SCENARIOS = {"draft": draft, "game": game}

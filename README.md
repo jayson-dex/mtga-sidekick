@@ -28,8 +28,11 @@ The overlay is attached to the left side of Arena's window. The buttons in its b
 It updates itself: new releases install in the background while Arena is closed. During a game, click "Update ready" in the bar to update right away.
 Uninstall under Windows Settings > Apps.
 
+## Setup
+Install Python 3.11+, then everything else for development with `python -m pip install -r requirements-dev.txt`.
+
 ## Build
-Install Python 3.11+, `pip install pyinstaller pillow truststore pytest` and Inno Setup 6, then run `build.bat`.
+Install Inno Setup 6 (`winget install JRSoftware.InnoSetup`), then run `build.bat`.
 It runs the tests and writes `dist/MTGA-Sidekick-Setup.exe`.
 
 ## Changelog
@@ -38,7 +41,7 @@ Without an issue, use `+<any name>.<type>.md`. Types: `feature`, `bugfix`, and `
 After an update the overlay shows all but the internal ones.
 
 ## Release
-On a branch, collect the changelog files into `CHANGELOG.md` (`py -m pip install towncrier`):
+On a branch, collect the changelog files into `CHANGELOG.md`:
 ```
 py -m towncrier build --yes --version 0.0.4
 ```
@@ -62,6 +65,8 @@ the whole overlay without Arena running. Add a set code to change the set: `pyth
 or part of a cube's name: `python demo.py draft powered`.
 Add a card to give it to the opponent: `python demo.py game FDN "High Fae Trickster"`.
 `python -m pytest` runs the tests. GitHub Actions runs them on every pull request and every push to `main`.
+It also checks the code style with [Ruff](https://docs.astral.sh/ruff/).
+Before committing, run `python -m ruff check --fix` and `python -m ruff format`.
 
 ## Limits
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.

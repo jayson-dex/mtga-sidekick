@@ -3,6 +3,7 @@ import io
 import json
 import os
 import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -71,9 +72,15 @@ def test_cubes_are_fetched_once_a_day(lands):
     assert load_cubes() == cubes and lands.fetched  # offline: yesterday's
 
 
-BOOSTERS = [{"code": code, "sheets": {"a": {"cards": dict.fromkeys(cards, 1)}}} for code, cards in (
-    ("new-collector", ["new:1", "cmd:1"]), ("new-play", ["new:1", "arc:2", "arc:2:foil"]),
-    ("old-play", ["old:1", "spg:1"]), ("old-play-arena", ["old:1", "arc:9"]))]
+BOOSTERS = [
+    {"code": code, "sheets": {"a": {"cards": dict.fromkeys(cards, 1)}}}
+    for code, cards in (
+        ("new-collector", ["new:1", "cmd:1"]),
+        ("new-play", ["new:1", "arc:2", "arc:2:foil"]),
+        ("old-play", ["old:1", "spg:1"]),
+        ("old-play-arena", ["old:1", "arc:9"]),
+    )
+]
 
 
 def test_bonus_cards():
@@ -85,8 +92,11 @@ def test_bonus_cards():
 def test_bonus_cards_are_kept_for_when_the_download_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(downloads, "DATA", str(tmp_path))
     monkeypatch.setattr(downloads.threading, "Thread", lambda target, daemon: SimpleNamespace(start=target))
-    monkeypatch.setattr(downloads.urllib.request, "urlopen",
-                        lambda request, timeout: io.BytesIO(gzip.compress(json.dumps(BOOSTERS).encode())))
+    monkeypatch.setattr(
+        downloads.urllib.request,
+        "urlopen",
+        lambda request, timeout: io.BytesIO(gzip.compress(json.dumps(BOOSTERS).encode())),
+    )
     assert Bonus("NEW").cards == ["ARC:2"]
 
     def offline(request, timeout):
@@ -98,8 +108,9 @@ def test_bonus_cards_are_kept_for_when_the_download_fails(tmp_path, monkeypatch)
 
 def test_image_is_found_by_name_if_scryfall_lacks_the_id(tmp_path, monkeypatch):
     monkeypatch.setattr(downloads, "DATA", str(tmp_path))
-    monkeypatch.setattr(downloads.threading, "Thread",
-                        lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setattr(
+        downloads.threading, "Thread", lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args))
+    )
     pictures = {downloads.CARD_IMAGE.format(1): b"by id", downloads.NAMED_IMAGE.format("Life%20//%20Death"): b"by name"}
 
     def urlopen(request, timeout):
@@ -113,7 +124,7 @@ def test_image_is_found_by_name_if_scryfall_lacks_the_id(tmp_path, monkeypatch):
         card = SimpleNamespace(grp=grp, name=name)
         images.path(card)  # starts the download
         path = images.path(card)
-        assert (open(path, "rb").read() if path else None) == picture
+        assert (Path(path).read_bytes() if path else None) == picture
     assert images.failed == {3}
 
 
@@ -130,14 +141,21 @@ def release(tmp_path, monkeypatch):
     replies = {}
     monkeypatch.setattr(downloads, "DATA", str(tmp_path / "data"))
     monkeypatch.setattr(downloads, "VERSION", "0.0.9")
-    monkeypatch.setattr(downloads.urllib.request, "urlopen",
-                        lambda request, timeout: io.BytesIO(replies[request.full_url]))
+    monkeypatch.setattr(
+        downloads.urllib.request, "urlopen", lambda request, timeout: io.BytesIO(replies[request.full_url])
+    )
     monkeypatch.setattr(Updater, "__init__", lambda self: setattr(self, "setup", None))  # no background thread
 
     def publish(tag):
-        replies[downloads.RELEASES] = json.dumps({"tag_name": tag, "assets": [
-            {"name": "other.zip", "browser_download_url": "https://x/other"},
-            {"name": "MTGA-Sidekick-Setup.exe", "browser_download_url": "https://x/setup"}]}).encode()
+        replies[downloads.RELEASES] = json.dumps(
+            {
+                "tag_name": tag,
+                "assets": [
+                    {"name": "other.zip", "browser_download_url": "https://x/other"},
+                    {"name": "MTGA-Sidekick-Setup.exe", "browser_download_url": "https://x/setup"},
+                ],
+            }
+        ).encode()
         replies.update({"https://x/setup": b"installer", "https://x/other": b"wrong file"})
 
     return publish
@@ -172,7 +190,7 @@ def test_install(release, monkeypatch):
     updater = Updater()
     updater.setup = "setup.exe"
     updater.install()
-    (args, env), = started
+    ((args, env),) = started
     assert args[0] == "setup.exe" and "/VERYSILENT" in args
     assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
     assert updater.setup is None

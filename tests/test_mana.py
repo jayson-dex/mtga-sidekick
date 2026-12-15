@@ -19,8 +19,8 @@ def test_symbols():
 
 def test_can_pay():
     assert can_pay((1, [U]), [U, W])
-    assert not can_pay((1, [U]), [U])           # too little mana
-    assert not can_pay((0, [U]), [W, W])        # wrong color
+    assert not can_pay((1, [U]), [U])  # too little mana
+    assert not can_pay((0, [U]), [W, W])  # wrong color
     assert can_pay((0, [U, W]), [{"W", "U"}, U])  # dual must move over to W
     assert not can_pay((0, [U, U]), [ANY, W])
 

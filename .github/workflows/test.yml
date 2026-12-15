@@ -1,4 +1,4 @@
-# Runs the tests on every pull request and on every push or merge to main.
+# Runs the tests and checks the code style on every pull request and on every push or merge to main.
 # Pull requests also need a changelog file.
 name: Tests
 on:
@@ -15,8 +15,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install truststore pytest
+      - run: pip install -r requirements-dev.txt
       - run: python -m pytest
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check
+      - run: ruff format --check
   changelog:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -27,5 +37,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install towncrier
+      - run: pip install -r requirements-dev.txt
       - run: towncrier check --compare-with "origin/$GITHUB_BASE_REF"

@@ -1,0 +1,5 @@
+line-length = 120
+target-version = "py311"
+
+[lint]
+ignore = ["BLE001"]  # the overlay logs unexpected errors and keeps running

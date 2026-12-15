@@ -35,11 +35,17 @@ def test_detailed_logs_off(game):
 def test_opponents_plays(game, opponent):
     opponent()
     assert [t for t, _ in render(game)[0]] == [
-        Row("Opponent: 2 open mana, 2 cards in hand", symbols=["R", "R"]), "",
-        "On board or known", Row("Pinger", note="(battlefield): {T}: Pinger deals 1 damage to any target."), "",
+        Row("Opponent: 2 open mana, 2 cards in hand", symbols=["R", "R"]),
+        "",
+        "On board or known",
+        Row("Pinger", note="(battlefield): {T}: Pinger deals 1 damage to any target."),
+        "",
         "Could be in hand, by mana needed",  # the number only on the first card that needs that much
-        Row("Bolt", "1", symbols=["R"]), Row("Bargain", "2", "if discounted", ["4", "R"]),
-        Row("Cycler", "", "{1}{R}, Discard this card: Draw two cards.", ["1", "R"]), Row("Stomp", symbols=["1", "R"])]
+        Row("Bolt", "1", symbols=["R"]),
+        Row("Bargain", "2", "if discounted", ["4", "R"]),
+        Row("Cycler", "", "{1}{R}, Discard this card: Draw two cards.", ["1", "R"]),
+        Row("Stomp", symbols=["1", "R"]),
+    ]
     opponent(hand=1)
     assert render(game)[0][0][0].name.endswith("1 card in hand")
 
@@ -56,5 +62,9 @@ def test_deck(game, opponent):
     opponent()
     game.deck = [103, 103, 101, 104]
     assert [t for t, _ in render(game)[1]] == [
-        "Left in your deck (0)", "Next draw: 50% land, 25% creature",
-        Row("Bolt", "1", symbols=["R"]), Row("Ogre", "1", symbols=["2", "R"]), Row("Mountain", "2", symbols=[])]
+        "Left in your deck (0)",
+        "Next draw: 50% land, 25% creature",
+        Row("Bolt", "1", symbols=["R"]),
+        Row("Ogre", "1", symbols=["2", "R"]),
+        Row("Mountain", "2", symbols=[]),
+    ]

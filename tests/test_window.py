@@ -14,20 +14,31 @@ def test_layout_is_remembered(tmp_path, monkeypatch, box):
     assert load_layout() == (box, 14, 0.3)
 
 
-@pytest.mark.parametrize("text, layout", [
-    ("", DEFAULT), ("5", DEFAULT), ("{}", DEFAULT), ("[1, 2]", DEFAULT), ("[1, 2, null]", DEFAULT),
-    ('{"box": [1, 2], "font": 12}', DEFAULT), ('{"box": 5, "font": 12}', DEFAULT),
-    ("[700, 300, 14]", (None, 14, 0.5)),  # written by version 0.0.4
-    ('{"box": [5, 6, 1, 1], "font": 1}', ((5, 6, 200, 100), 6, 0.5)), ('{"box": null, "font": 999, "split": 7}', (None, 30, 1)),
-    ('{"box": null, "font": 12, "split": null}', DEFAULT)])
+@pytest.mark.parametrize(
+    "text, layout",
+    [
+        ("", DEFAULT),
+        ("5", DEFAULT),
+        ("{}", DEFAULT),
+        ("[1, 2]", DEFAULT),
+        ("[1, 2, null]", DEFAULT),
+        ('{"box": [1, 2], "font": 12}', DEFAULT),
+        ('{"box": 5, "font": 12}', DEFAULT),
+        ("[700, 300, 14]", (None, 14, 0.5)),  # written by version 0.0.4
+        ('{"box": [5, 6, 1, 1], "font": 1}', ((5, 6, 200, 100), 6, 0.5)),
+        ('{"box": null, "font": 999, "split": 7}', (None, 30, 1)),
+        ('{"box": null, "font": 12, "split": null}', DEFAULT),
+    ],
+)
 def test_layout_file(tmp_path, monkeypatch, text, layout):
     monkeypatch.setattr(downloads, "DATA", str(tmp_path))
     (tmp_path / "window.json").write_text(text)
     assert load_layout() == layout
 
 
-@pytest.mark.parametrize("space, split, height", [
-    (600, 0.5, 300), (600, 0, 40), (600, 1, 560), (44, 0.9, 22)])  # neither list can disappear
+@pytest.mark.parametrize(
+    "space, split, height", [(600, 0.5, 300), (600, 0, 40), (600, 1, 560), (44, 0.9, 22)]
+)  # neither list can disappear
 def test_upper_height(space, split, height):
     assert upper_height(space, split) == height
 
@@ -38,9 +49,21 @@ def test_dock():
     assert dock(0, 0, 160, 100) == (0, 20, DOCK_WIDTH, 100)
 
 
-@pytest.mark.parametrize("x, y, side", [
-    (200, 12, (0, 0)), (2, 150, (-1, 0)), (398, 150, (1, 0)), (200, 2, (0, -1)), (200, 298, (0, 1)),
-    (2, 2, (-1, -1)), (398, 2, (1, -1)), (2, 298, (-1, 1)), (398, 298, (1, 1)), (390, 298, (1, 1))])
+@pytest.mark.parametrize(
+    "x, y, side",
+    [
+        (200, 12, (0, 0)),
+        (2, 150, (-1, 0)),
+        (398, 150, (1, 0)),
+        (200, 2, (0, -1)),
+        (200, 298, (0, 1)),
+        (2, 2, (-1, -1)),
+        (398, 2, (1, -1)),
+        (2, 298, (-1, 1)),
+        (398, 298, (1, 1)),
+        (390, 298, (1, 1)),
+    ],
+)
 def test_grabbed_edge(x, y, side):
     assert grabbed(x, y, 400, 300) == side
 
@@ -54,8 +77,9 @@ def test_drag():
     assert drag(box, (-1, -1), 999, 999) == (300, 300, 200, 100)  # also at the smallest size
 
 
-@pytest.mark.parametrize("error, locked, calls", [
-    (ImportError, 2, 3), (ImportError, 99, 5), (ModuleNotFoundError, 99, 1)])
+@pytest.mark.parametrize(
+    "error, locked, calls", [(ImportError, 2, 3), (ImportError, 99, 5), (ModuleNotFoundError, 99, 1)]
+)
 def test_import_waits_for_a_locked_dll(monkeypatch, error, locked, calls):
     tried = []
 

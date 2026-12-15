@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pyinstaller pillow truststore pytest
+      - run: pip install -r requirements-dev.txt
       - run: choco install innosetup -y --no-progress
       - name: Build
         run: |
