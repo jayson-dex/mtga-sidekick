@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install truststore pytest
+      - run: pip install -r requirements-dev.txt
       - run: python -m pytest
   style:
     runs-on: ubuntu-latest
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install ruff==0.17.7  # same version as in the README
+      - run: pip install -r requirements-dev.txt
       - run: ruff check
       - run: ruff format --check
   changelog:
@@ -37,5 +37,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install towncrier
+      - run: pip install -r requirements-dev.txt
       - run: towncrier check --compare-with "origin/$GITHUB_BASE_REF"
