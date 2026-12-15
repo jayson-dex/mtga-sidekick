@@ -1,4 +1,5 @@
 """What's new after an update, from the CHANGELOG.md that towncrier writes for every release."""
+
 import os
 
 from sidekick import VERSION, downloads

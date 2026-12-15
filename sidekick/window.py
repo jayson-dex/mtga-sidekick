@@ -1,4 +1,5 @@
 """The overlay window: follows Arena's log and draws on top of the game."""
+
 import importlib
 import json
 import os
@@ -92,8 +93,12 @@ def drag(box, side, dx, dy):
         return x + dx, y + dy, width, height
     new_width = max(MIN_WIDTH, width + side[0] * dx)
     new_height = max(MIN_HEIGHT, height + side[1] * dy)
-    return (x + width - new_width if side[0] < 0 else x, y + height - new_height if side[1] < 0 else y,
-            new_width, new_height)
+    return (
+        x + width - new_width if side[0] < 0 else x,
+        y + height - new_height if side[1] < 0 else y,
+        new_width,
+        new_height,
+    )
 
 
 def import_unlocked(name, tries=30):
@@ -120,6 +125,7 @@ def run_overlay(demo=None):
     from tkinter.font import Font
     from PIL import Image, ImageTk
     from sidekick.pane import Pane
+
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
     kernel32.CreateMutexW(None, False, "MTGA Sidekick")  # held until this process ends
@@ -150,7 +156,7 @@ def run_overlay(demo=None):
     divider = tk.Frame(hole, bg=EDGE_COLOR, cursor="size_ns")  # only there with a lower list
     heading = tk.Label(divider, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, pady=3, anchor="w")
     heading.pack(side="left")
-    grip = tk.Label(divider, text="\uE76F", bg=EDGE_COLOR, fg="#C3CCDC", font=("Segoe MDL2 Assets", 9), padx=8)
+    grip = tk.Label(divider, text="\ue76f", bg=EDGE_COLOR, fg="#C3CCDC", font=("Segoe MDL2 Assets", 9), padx=8)
     grip.pack(side="right", padx=(0, CORNER))
 
     def arena_area():
@@ -164,15 +170,30 @@ def run_overlay(demo=None):
     box, size, split = load_layout()
     # A box on no monitor, like one that was unplugged, would leave the overlay out of reach.
     attached = not box or not user32.MonitorFromRect(
-        ctypes.byref(wintypes.RECT(box[0], box[1], box[0] + box[2], box[1] + CORNER)), 0)
+        ctypes.byref(wintypes.RECT(box[0], box[1], box[0] + box[2], box[1] + CORNER)), 0
+    )
     if attached:
         box = dock(*arena_area())
     menu.configure(bg=EDGE_COLOR)
     tk.Label(menu, text="Text size", bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).pack(
-        side="left", padx=(12, 8), pady=12)
-    slider = tk.Scale(menu, from_=MIN_FONT, to=MAX_FONT, orient="horizontal", showvalue=False, length=140, width=12,
-                      bg="#C3CCDC", activebackground="white", troughcolor="#1A2130", bd=0, sliderrelief="flat",
-                      highlightthickness=0, cursor="hand2")
+        side="left", padx=(12, 8), pady=12
+    )
+    slider = tk.Scale(
+        menu,
+        from_=MIN_FONT,
+        to=MAX_FONT,
+        orient="horizontal",
+        showvalue=False,
+        length=140,
+        width=12,
+        bg="#C3CCDC",
+        activebackground="white",
+        troughcolor="#1A2130",
+        bd=0,
+        sliderrelief="flat",
+        highlightthickness=0,
+        cursor="hand2",
+    )
     slider.set(size)
     slider.pack(side="left", padx=(0, 12))
     menu_open = mouse_down = False
@@ -181,8 +202,9 @@ def run_overlay(demo=None):
 
     def add_button(command, hint):
         """hint: returns what a click does, shown in the title while the mouse is on the button."""
-        button = tk.Label(title, bg=EDGE_COLOR, fg="white", font=("Segoe MDL2 Assets", 9), padx=8, pady=5,
-                          cursor="hand2")
+        button = tk.Label(
+            title, bg=EDGE_COLOR, fg="white", font=("Segoe MDL2 Assets", 9), padx=8, pady=5, cursor="hand2"
+        )
 
         def click(e):
             command()
@@ -201,7 +223,7 @@ def run_overlay(demo=None):
         button.bind("<Leave>", leave)
         return button
 
-    SETTINGS, DETACH, ATTACH, MINUS, PLUS = "\uE713", "\uE8A7", "\uE90C", "\uE738", "\uE710"
+    SETTINGS, DETACH, ATTACH, MINUS, PLUS = "\ue713", "\ue8a7", "\ue90c", "\ue738", "\ue710"
     fold_button = add_button(lambda: fold(), lambda: "Expand" if folded else "Fold")
     attach_button = add_button(lambda: attach(), lambda: "Detach" if attached else "Attach to the left side")
     settings_button = add_button(lambda: show_menu(not menu_open), lambda: "Settings")
@@ -210,10 +232,24 @@ def run_overlay(demo=None):
     attach_button.pack(side="right", fill="y")
     settings_button.pack(side="right", fill="y")
     handle.pack(side="left", fill="both", expand=True)  # last: the first to shrink in a narrow window
-    notice = tk.Label(title, text="Update ready - click to restart", bg="#1b5e20", fg="white",
-                      font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")  # packed once there is an update
-    news_button = tk.Label(title, text="What's new - click to close", bg="#0D47A1", fg="white",
-                           font=("Segoe UI", 9, "bold"), padx=8, cursor="hand2")
+    notice = tk.Label(
+        title,
+        text="Update ready - click to restart",
+        bg="#1b5e20",
+        fg="white",
+        font=("Segoe UI", 9, "bold"),
+        padx=8,
+        cursor="hand2",
+    )  # packed once there is an update
+    news_button = tk.Label(
+        title,
+        text="What's new - click to close",
+        bg="#0D47A1",
+        fg="white",
+        font=("Segoe UI", 9, "bold"),
+        padx=8,
+        cursor="hand2",
+    )
     if news:
         news_button.pack(side="right", fill="y", before=handle)
     picture = tk.Label(preview, bd=0)
@@ -294,8 +330,17 @@ def run_overlay(demo=None):
             log_error()
 
     grab = {}
-    CURSORS = {(0, 0): "", (-1, 0): "size_we", (1, 0): "size_we", (0, -1): "size_ns", (0, 1): "size_ns",
-               (-1, -1): "size_nw_se", (1, 1): "size_nw_se", (1, -1): "size_ne_sw", (-1, 1): "size_ne_sw"}
+    CURSORS = {
+        (0, 0): "",
+        (-1, 0): "size_we",
+        (1, 0): "size_we",
+        (0, -1): "size_ns",
+        (0, 1): "size_ns",
+        (-1, -1): "size_nw_se",
+        (1, 1): "size_nw_se",
+        (1, -1): "size_ne_sw",
+        (-1, 1): "size_ne_sw",
+    }
     bar.bind("<Motion>", lambda e: bar.configure(cursor=CURSORS[side(e)]))
     bar.bind("<Button-1>", press)  # bar's bindings also get the events of everything in it
     bar.bind("<B1-Motion>", motion)
@@ -313,7 +358,8 @@ def run_overlay(demo=None):
     EXSTYLE, LAYERED, TRANSPARENT, NOACTIVATE = -20, 0x80000, 0x20, 0x8000000
     SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
     bar_hwnd, upper_hwnd, lower_hwnd, preview_hwnd, menu_hwnd = hwnds = [
-        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, preview, menu)]
+        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, preview, menu)
+    ]
     through = NOACTIVATE | LAYERED | TRANSPARENT
     for hwnd in hwnds:
         flags = NOACTIVATE if hwnd in (bar_hwnd, menu_hwnd) else through
@@ -324,7 +370,10 @@ def run_overlay(demo=None):
         shown = on
         # Not tk's deiconify(): it takes keyboard focus away from Arena.
         for hwnd, visible in (
-                (bar_hwnd, on), (upper_hwnd, on and not folded), (lower_hwnd, on and not folded and bool(lower.lines))):
+            (bar_hwnd, on),
+            (upper_hwnd, on and not folded),
+            (lower_hwnd, on and not folded and bool(lower.lines)),
+        ):
             user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE if visible else SW_HIDE)
         if on:
             place()  # again: tkinter doesn't move hidden windows
@@ -362,7 +411,7 @@ def run_overlay(demo=None):
     HookProc = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
     user32.SetWindowsHookExW.argtypes = ctypes.c_int, HookProc, wintypes.HINSTANCE, wintypes.DWORD
     user32.SetWindowsHookExW.restype = wintypes.HHOOK
-    user32.UnhookWindowsHookEx.argtypes = wintypes.HHOOK,
+    user32.UnhookWindowsHookEx.argtypes = (wintypes.HHOOK,)
     user32.CallNextHookEx.argtypes = wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
     user32.CallNextHookEx.restype = ctypes.c_ssize_t
     hook, wheel = None, 0
@@ -409,7 +458,8 @@ def run_overlay(demo=None):
                 image = Image.open(path)
                 height = min(image.height, bar.winfo_screenheight() // 2)
                 pictures[card.grp] = ImageTk.PhotoImage(
-                    image.resize((image.width * height // image.height, height), Image.LANCZOS))
+                    image.resize((image.width * height // image.height, height), Image.LANCZOS)
+                )
             except OSError:  # damaged file: fetch it again
                 os.remove(path)
                 path = None

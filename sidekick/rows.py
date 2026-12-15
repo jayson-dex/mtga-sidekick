@@ -1,4 +1,5 @@
 """Draws a line with a card: color strip, name, note, mana cost and, in a draft, its win rate."""
+
 from PIL import Image, ImageDraw, ImageTk
 
 from sidekick.render import Rating
@@ -42,11 +43,14 @@ def draw_rating(canvas, rating, right, height, font, color):
         if rating.gain is not None:
             end = center + round(half * max(-1, min(rating.gain / FULL_BAR, 1)))
             thick = max(2, line // 6)
-            canvas.create_rectangle(min(center, end), middle - thick, max(center, end), middle + thick,
-                                    fill=color, width=0)
+            canvas.create_rectangle(
+                min(center, end), middle - thick, max(center, end), middle + thick, fill=color, width=0
+            )
         canvas.create_line(center, 3, center, height - 3, fill=DIM)
         right = center - half - gap
-    canvas.create_text(right, middle, anchor="e", font=font, fill=color, text=f"{rating.rate:.1f}" if rating.rate else "–")
+    canvas.create_text(
+        right, middle, anchor="e", font=font, fill=color, text=f"{rating.rate:.1f}" if rating.rate else "–"
+    )
     return right - font.measure("00.0") - gap
 
 
@@ -90,8 +94,15 @@ def draw_row(canvas, row, card, font, small, cache):
         if after + font.measure(note) <= right:
             canvas.create_text(after, middle, anchor="w", font=font, fill=DIM, text=note)
         else:
-            below = canvas.create_text(left, middle + line // 2, anchor="nw", font=font, fill=DIM, text=note,
-                                       width=max(1, canvas.winfo_width() - left))
+            below = canvas.create_text(
+                left,
+                middle + line // 2,
+                anchor="nw",
+                font=font,
+                fill=DIM,
+                text=note,
+                width=max(1, canvas.winfo_width() - left),
+            )
             height = canvas.bbox(below)[3] + line // 5
             canvas.coords("strip", strip_left, 2, strip_left + strip, height - 2)
     canvas.configure(height=height)

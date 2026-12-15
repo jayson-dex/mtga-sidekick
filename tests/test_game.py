@@ -10,10 +10,13 @@ CYCLE = "{1}{R}, Discard this card: Draw two cards."
 
 def test_parse_pack():
     # In the format other open-source trackers test against.
-    human = ('[UnityCrossThreadLogger]Draft.Notify {"draftId":"x","SelfPick":2,"SelfPack":1,'
-             '"PackCards":"90701,90416,90606"}')
-    bot = (r'{"CurrentModule":"BotDraft","Payload":"{\"DraftStatus\":\"PickNext\",\"PackNumber\":0,\"PickNumber\":1,'
-           r'\"NumCardsToPick\":1,\"DraftPack\":[\"106237\",\"106252\"],\"PickedCards\":[\"106259\"]}"}')
+    human = (
+        '[UnityCrossThreadLogger]Draft.Notify {"draftId":"x","SelfPick":2,"SelfPack":1,"PackCards":"90701,90416,90606"}'
+    )
+    bot = (
+        r'{"CurrentModule":"BotDraft","Payload":"{\"DraftStatus\":\"PickNext\",\"PackNumber\":0,\"PickNumber\":1,'
+        r'\"NumCardsToPick\":1,\"DraftPack\":[\"106237\",\"106252\"],\"PickedCards\":[\"106259\"]}"}'
+    )
     assert parse_pack(human) == (1, 2, [90701, 90416, 90606])
     assert parse_pack(bot) == (1, 2, [106237, 106252])
     assert parse_pack('{"DraftPack":[]}') is None
@@ -27,19 +30,36 @@ def test_parse_deck():
 
 
 def test_cards_left_in_library():
-    cards = {g: Card(g, name, types, set(), cost, False, 0, [], faces) for g, name, types, cost, faces in (
-        (1, "Island", ["5"], (0, []), []), (2, "Island", ["5"], (0, []), []), (3, "Bear", ["2"], (1, [{"G"}]), []),
-        (4, "Day", ["2"], (2, []), [5]), (5, "Night", ["2"], (0, []), [4]))}
+    cards = {
+        g: Card(g, name, types, set(), cost, False, 0, [], faces)
+        for g, name, types, cost, faces in (
+            (1, "Island", ["5"], (0, []), []),
+            (2, "Island", ["5"], (0, []), []),
+            (3, "Bear", ["2"], (1, [{"G"}]), []),
+            (4, "Day", ["2"], (2, []), [5]),
+            (5, "Night", ["2"], (0, []), [4]),
+        )
+    }
     game = Game(SimpleNamespace(card=cards.get))
     game.me, game.deck = 1, [1, 2, 3, 3, 4, 99]  # 99: unknown card
 
     def play(full=False, **zones):
         """zones: name=[(instance, card, owner, object type)]"""
-        game.apply({"type": "GameStateType_Full" if full else "GameStateType_Diff",
-                    "zones": [{"zoneId": n, "type": f"ZoneType_{n}", "ownerSeatId": 1,
-                               "objectInstanceIds": [o[0] for o in objs]} for n, objs in zones.items()],
-                    "gameObjects": [{"instanceId": i, "grpId": g, "ownerSeatId": s, "type": f"GameObjectType_{t}"}
-                                    for n, objs in zones.items() for i, g, s, t in objs if g]})
+        game.apply(
+            {
+                "type": "GameStateType_Full" if full else "GameStateType_Diff",
+                "zones": [
+                    {"zoneId": n, "type": f"ZoneType_{n}", "ownerSeatId": 1, "objectInstanceIds": [o[0] for o in objs]}
+                    for n, objs in zones.items()
+                ],
+                "gameObjects": [
+                    {"instanceId": i, "grpId": g, "ownerSeatId": s, "type": f"GameObjectType_{t}"}
+                    for n, objs in zones.items()
+                    for i, g, s, t in objs
+                    if g
+                ],
+            }
+        )
         lines = [t if isinstance(t, str) else f"{t.lead:>2} {t.name}" for t, _ in render_deck(game)]
         return [line for line in lines if line and not line.startswith("Next draw")]
 
@@ -47,10 +67,18 @@ def test_cards_left_in_library():
     assert play(True, Library=library) == ["Left in your deck (5)", " 2 Bear", " 1 Day", " 2 Island"]
     # Drawing the Bear and the other Island's art
     assert play(Library=library[2:], Hand=[(20, 3, 1, "Card"), (21, 2, 1, "Card")]) == [
-        "Left in your deck (3)", " 1 Bear", " 1 Day", " 1 Island"]
+        "Left in your deck (3)",
+        " 1 Bear",
+        " 1 Day",
+        " 1 Island",
+    ]
     # The Bear is cast under a new id: counted once. Tokens, the opponent's and sideboard cards don't count.
-    assert play(Hand=[(21, 2, 1, "Card")], Limbo=[(20, 3, 1, "Card")], Sideboard=[(40, 4, 1, "Card")], Battlefield=[
-        (22, 3, 1, "Card"), (30, 3, 1, "Token"), (31, 1, 2, "Card")])[1:] == [" 1 Bear", " 1 Day", " 1 Island"]
+    assert play(
+        Hand=[(21, 2, 1, "Card")],
+        Limbo=[(20, 3, 1, "Card")],
+        Sideboard=[(40, 4, 1, "Card")],
+        Battlefield=[(22, 3, 1, "Card"), (30, 3, 1, "Token"), (31, 1, 2, "Card")],
+    )[1:] == [" 1 Bear", " 1 Day", " 1 Island"]
     # Transformed: the last Day is gone. Shuffled back, the Bear returns.
     assert play(Battlefield=[(23, 5, 1, "Card")])[1:] == [" 2 Bear", " 1 Island"]
 
@@ -104,21 +132,35 @@ def test_opponents_permanent_gives_flash(opponent):
     # sorceries, also as half of a card, and Giants
     by_kind = {"uniqueAbilities": [{"grpId": 71}]}
     assert opponent(pinger=by_kind)[2] == sorted([*usual, "Roast"])
-    assert opponent(lands=3, pinger=by_kind, revealed=[106, 104], exile=[106, 104], extra=[
-        (50, "Cast", 0, 1), (51, "Cast", 0, 1)])[1] == [PING, "Giant (exile): cast", "Giant (in hand)"]
+    assert opponent(
+        lands=3, pinger=by_kind, revealed=[106, 104], exile=[106, 104], extra=[(50, "Cast", 0, 1), (51, "Cast", 0, 1)]
+    )[1] == [PING, "Giant (exile): cast", "Giant (in hand)"]
 
 
 def test_only_the_first_creature_each_turn_has_flash(game):
     def creatures(turn, **stack):
         """After a log line that has only what changed."""
-        game.apply({"turnInfo": {"turnNumber": turn}, "gameObjects": [
-            {"instanceId": 60, "grpId": 104, "ownerSeatId": 2, "type": "GameObjectType_Card", **stack}]})
+        game.apply(
+            {
+                "turnInfo": {"turnNumber": turn},
+                "gameObjects": [
+                    {"instanceId": 60, "grpId": 104, "ownerSeatId": 2, "type": "GameObjectType_Card", **stack}
+                ],
+            }
+        )
         return game.flash_grants()
 
     game.me = 1
-    game.apply({"type": "GameStateType_Full", "turnInfo": {"turnNumber": 1}, "gameObjects": [
-        {"instanceId": 30, "grpId": 110, "zoneId": 1, "ownerSeatId": 2, "uniqueAbilities": [{"grpId": 70}]}],
-        "zones": [{"zoneId": 1, "type": "ZoneType_Battlefield"}, {"zoneId": 4, "type": "ZoneType_Stack"}]})
+    game.apply(
+        {
+            "type": "GameStateType_Full",
+            "turnInfo": {"turnNumber": 1},
+            "gameObjects": [
+                {"instanceId": 30, "grpId": 110, "zoneId": 1, "ownerSeatId": 2, "uniqueAbilities": [{"grpId": 70}]}
+            ],
+            "zones": [{"zoneId": 1, "type": "ZoneType_Battlefield"}, {"zoneId": 4, "type": "ZoneType_Stack"}],
+        }
+    )
     assert creatures(1, zoneId=4, ownerSeatId=1) == [(["creature"], 2)]  # yours
     assert creatures(1, zoneId=4) == []
     assert creatures(1, zoneId=1) == []  # resolved

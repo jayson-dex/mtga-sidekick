@@ -1,4 +1,5 @@
 """One of the overlay's scrollable lists, in a window of its own."""
+
 import tkinter as tk
 
 from sidekick.rows import PANEL, TEXT, draw_row
@@ -22,9 +23,22 @@ class Pane:
         for label in self.labels:
             label.destroy()
         self.labels = [
-            tk.Label(self.content, text=t, bg=PANEL, fg=TEXT, justify="left", anchor="w", bd=0, pady=0, font=self.font,
-                     wraplength=self.wrap) if isinstance(t, str) else
-            tk.Canvas(self.content, bg=PANEL, height=1, width=1, highlightthickness=0) for t, _ in new]
+            tk.Label(
+                self.content,
+                text=t,
+                bg=PANEL,
+                fg=TEXT,
+                justify="left",
+                anchor="w",
+                bd=0,
+                pady=0,
+                font=self.font,
+                wraplength=self.wrap,
+            )
+            if isinstance(t, str)
+            else tk.Canvas(self.content, bg=PANEL, height=1, width=1, highlightthickness=0)
+            for t, _ in new
+        ]
         for label in self.labels:
             label.pack(fill="x")
             label.bind("<Configure>", lambda e: self.draw(e.widget))
