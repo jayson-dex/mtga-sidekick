@@ -1,4 +1,5 @@
 """Turns the state into the overlay's lines: (text, Rating or Row, card or None)."""
+
 from collections import namedtuple
 
 from sidekick.cards import CREATURE, LAND
@@ -14,8 +15,7 @@ def render_pack(game):
     rows = [(rates.get(c.name.split(" // ")[0]), c) for c in map(game.db.card, grps) if c]
     rows.sort(key=lambda row: -(row[0] or 0))
     average = sum(rates.values()) / len(rates) if rates else None
-    out = [(f"Pack {pack}, pick {pick}", None),
-           ("Win rates when drawn: data from 17Lands", None)]
+    out = [(f"Pack {pack}, pick {pick}", None), ("Win rates when drawn: data from 17Lands", None)]
     if rates:
         out.append((f"Set average: {average:.1f}%", None))
     out.append(("", None))
@@ -34,11 +34,11 @@ def render_deck(game):
     rows = sorted((cards[n] for n in left), key=lambda c: (LAND in c.types, c.cost[0] + len(c.cost[1]), c.name))
     out = [(f"Left in your deck ({size})", None)]
     if left:
-        land, creature = (100 * sum(left[c.name] for c in rows if kind in c.types) / sum(left.values())
-                          for kind in (LAND, CREATURE))
+        land, creature = (
+            100 * sum(left[c.name] for c in rows if kind in c.types) / sum(left.values()) for kind in (LAND, CREATURE)
+        )
         out.append((f"Next draw: {land:.0f}% land, {creature:.0f}% creature", None))
-    return out + [
-        (Row(c.name, str(left[c.name]), symbols=c.symbols), c) for c in rows]
+    return out + [(Row(c.name, str(left[c.name]), symbols=c.symbols), c) for c in rows]
 
 
 def render_maybe(plays):
@@ -57,8 +57,10 @@ def shorten(text):
 def render(game):
     """The overlay's lines as (text, Rating or Row, card or None). -> (upper list, lower list: your deck or empty)"""
     if game.logs_off:
-        return [("Arena's detailed logs are off. In Arena: Options > Account >", None),
-                ("Detailed Logs (Plugin Support), then restart Arena.", None)], []
+        return [
+            ("Arena's detailed logs are off. In Arena: Options > Account >", None),
+            ("Detailed Logs (Plugin Support), then restart Arena.", None),
+        ], []
     if game.pack:
         return render_pack(game), []
     if not game.active():

@@ -1,4 +1,5 @@
 """What comes from the internet, cached in DATA: 17Lands win rates, booster contents, card images, overlay updates."""
+
 import csv
 import email.utils
 import gzip
@@ -45,8 +46,7 @@ def win_rates(game_data):
         head = next(rows)
         col = {name: i for i, name in enumerate(head)}
         won = col["won"]
-        cards = [(name[6:], i, col["opening_hand_" + name[6:]])
-                 for name, i in col.items() if name.startswith("drawn_")]
+        cards = [(name[6:], i, col["opening_hand_" + name[6:]]) for name, i in col.items() if name.startswith("drawn_")]
         seen, wins = Counter(), Counter()
         for row in rows:
             for name, drawn, opening in cards:
@@ -89,7 +89,8 @@ class Stats:
         """-> (rates, last modified), or None if there is no data or the cache is current"""
         for event in EVENTS:
             request = urllib.request.Request(
-                GAME_DATA.format(self.set_code.replace(" ", "_"), event), headers={"User-Agent": "mtga-sidekick"})
+                GAME_DATA.format(self.set_code.replace(" ", "_"), event), headers={"User-Agent": "mtga-sidekick"}
+            )
             if cached:
                 request.add_header("If-Modified-Since", email.utils.formatdate(cached, usegmt=True))
             try:
@@ -205,7 +206,8 @@ class Bonus:
             pass
         try:
             request = urllib.request.Request(
-                BOOSTERS, headers={"User-Agent": "mtga-sidekick", "Accept-Encoding": "gzip"})  # 1 MB, not 10
+                BOOSTERS, headers={"User-Agent": "mtga-sidekick", "Accept-Encoding": "gzip"}
+            )  # 1 MB, not 10
             with urllib.request.urlopen(request, timeout=60) as reply:
                 data = reply.read()
             cards = bonus_cards(json.loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data), self.set_code)
@@ -290,7 +292,8 @@ class Updater:
             return None
         asset = next(a for a in release["assets"] if a["name"] == "MTGA-Sidekick-Setup.exe")
         with urllib.request.urlopen(
-                urllib.request.Request(asset["browser_download_url"], headers=headers), timeout=60) as reply:
+            urllib.request.Request(asset["browser_download_url"], headers=headers), timeout=60
+        ) as reply:
             data = reply.read()
         path = os.path.join(DATA, asset["name"])
         os.makedirs(DATA, exist_ok=True)
@@ -303,5 +306,7 @@ class Updater:
         """Starts the installer, which starts the new overlay when done. The caller must exit."""
         setup, self.setup = self.setup, None  # if it can't start, try again on the next launch
         # Without the reset, the new overlay would take itself for a child process of this one.
-        subprocess.Popen([setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
-                         env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+        subprocess.Popen(
+            [setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+            env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},
+        )

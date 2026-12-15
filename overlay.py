@@ -8,6 +8,7 @@ Only reads Arena's log and card database. Win rates are computed from 17Lands' p
 (CC BY 4.0, https://www.17lands.com/public_datasets), downloaded once per set.
 Card images come from Scryfall when the mouse rests on a card name.
 """
+
 import signal
 import sys
 
@@ -26,8 +27,12 @@ def replay(path):
                     last, on_stack = None, set()
                 for o in state.get("gameObjects", []):
                     zone = game.zones.get(o.get("zoneId"), {}).get("type")
-                    if (zone != "ZoneType_Stack" or o["type"] != "GameObjectType_Card"
-                            or o["ownerSeatId"] == game.me or o["instanceId"] in on_stack):
+                    if (
+                        zone != "ZoneType_Stack"
+                        or o["type"] != "GameObjectType_Card"
+                        or o["ownerSeatId"] == game.me
+                        or o["instanceId"] in on_stack
+                    ):
                         continue
                     on_stack.add(o["instanceId"])
                     card = game.db.card(o["grpId"])
@@ -46,8 +51,14 @@ def replay(path):
 
 def demo():
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # tkinter would swallow Ctrl+C
-    lines = ["Opponent: 3 open mana, 4 cards in hand", "", "On board or known",
-             "Pinger (battlefield): {T}: Pinger deals 1 damage to any target.", "", "Could be in hand, by mana needed"]
+    lines = [
+        "Opponent: 3 open mana, 4 cards in hand",
+        "",
+        "On board or known",
+        "Pinger (battlefield): {T}: Pinger deals 1 damage to any target.",
+        "",
+        "Could be in hand, by mana needed",
+    ]
     lines += [f"Sample Instant {n}" + ("  (if discounted)" if n % 4 == 0 else "") for n in range(1, 16)]
     deck = ["Left in your deck (33)", *(f" 1 Sample Card {n}" for n in range(1, 17)), "17 Mountain"]
     run_overlay([[(line, None) for line in part] for part in (lines, deck)])

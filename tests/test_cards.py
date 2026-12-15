@@ -6,7 +6,8 @@ def test_abilities_used_by_discarding_the_card():
     assert hand_abilities({1: "Flying", 2: shrink}) == {2: shrink}
     assert hand_abilities({1: "Basic landcycling {o2}"}) == {}  # only fetches a land
     assert hand_abilities({1: "Cycling {o2}", 2: "When you cycle CARDNAME, draw a card."}) == {
-        1: "Cycling {o2}. When you cycle CARDNAME, draw a card."}
+        1: "Cycling {o2}. When you cycle CARDNAME, draw a card."
+    }
     assert hand_abilities({1: "{oT}, Discard a card: Draw a card."}) == {}
 
 
@@ -27,21 +28,41 @@ def test_set_of(db):
 
 def test_pool(db):
     pool = db.pool("TST")
-    assert set(pool) == {"Bolt", "Ambusher", "Ogre", "Cycler", "Giant", "Stomp", "Bargain", "Pinger", "Roast",
-                         "Guest"}  # no plain lands
+    assert set(pool) == {
+        "Bolt",
+        "Ambusher",
+        "Ogre",
+        "Cycler",
+        "Giant",
+        "Stomp",
+        "Bargain",
+        "Pinger",
+        "Roast",
+        "Guest",
+    }  # no plain lands
     assert pool["Stomp"].grp == 106  # an Adventure shows the whole card's image
 
 
 def test_abilities_that_give_spells_flash():
-    assert flash_grant("The first creature spell you cast each turn costs {o2} less to cast and can be cast"
-                       " as though it had flash.") == (["creature"], True, 2)
+    assert flash_grant(
+        "The first creature spell you cast each turn costs {o2} less to cast and can be cast as though it had flash."
+    ) == (["creature"], True, 2)
     assert flash_grant("You may cast spells as though they had flash.") == ([""], False, 0)
     assert flash_grant("You may cast sorcery spells and Dragon spells as though they had flash.") == (
-        ["sorcery", "dragon"], False, 0)
+        ["sorcery", "dragon"],
+        False,
+        0,
+    )
     assert flash_grant("You may cast the first creature spell you cast each turn as though it had flash.") == (
-        ["creature"], True, 0)
-    for text in ("Flash", "When CARDNAME dies, you may cast Dinosaur spells this turn as though they had flash.",
-                 "You may cast CARDNAME as though it had flash if you pay {o2} more to cast it."):
+        ["creature"],
+        True,
+        0,
+    )
+    for text in (
+        "Flash",
+        "When CARDNAME dies, you may cast Dinosaur spells this turn as though they had flash.",
+        "You may cast CARDNAME as though it had flash if you pay {o2} more to cast it.",
+    ):
         assert flash_grant(text) is None
 
 

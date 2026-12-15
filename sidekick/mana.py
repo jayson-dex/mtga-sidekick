@@ -1,4 +1,5 @@
 """Mana costs: parsing them and checking whether they can be paid."""
+
 import re
 
 COLORS = "WUBRG"
