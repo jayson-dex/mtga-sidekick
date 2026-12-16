@@ -1,6 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
-from sidekick.render import Row, render
+from sidekick.render import Row, detailed_odds, render
 
 WAITING = [("Waiting for a draft pack or a game...", None)], []
 
@@ -67,4 +69,29 @@ def test_deck(game, opponent):
         Row("Bolt", "1", symbols=["R"]),
         Row("Ogre", "1", symbols=["2", "R"]),
         Row("Mountain", "2", symbols=[]),
+    ]
+
+
+def test_detailed_odds(game, opponent):
+    def odds(*deck):
+        game.deck = list(deck)
+        return [t for t, _ in render(game, detailed=True)[1] if isinstance(t, str)][1:]
+
+    opponent()
+    # 2 lands, 2 creatures, an instant and a sorcery: no land in 3 draws is 4/6 * 3/5 * 2/4
+    assert odds(103, 103, 104, 106, 101, 111) == [
+        "Next draw: 33.33% land, 33.33% creature",
+        "33.33% instant/sorcery, 0.00% other",
+        "Land within 3 draws: 80.00%",
+    ]
+    assert odds(103, 101)[2] == "Land within 3 draws: 100.00%"  # fewer than 3 cards left
+    assert odds(101)[2] == "Land within 3 draws: 0.00%"
+    assert odds() == []
+
+
+def test_detailed_odds_count_each_card_once():
+    cards = {n: SimpleNamespace(types=t) for n, t in (("Relic", ["1"]), ("Golem", ["1", "2"]), ("Arbor", ["2", "5"]))}
+    assert [t for t, _ in detailed_odds({"Relic": 2, "Golem": 1, "Arbor": 1}, cards)][:2] == [
+        "Next draw: 25.00% land, 25.00% creature",
+        "0.00% instant/sorcery, 50.00% other",
     ]
