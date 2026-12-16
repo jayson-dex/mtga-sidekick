@@ -6,6 +6,7 @@ import os
 import sqlite3
 import sys
 import time
+from itertools import pairwise
 
 from sidekick import VERSION, downloads
 from sidekick.cards import CardDB
@@ -385,7 +386,7 @@ def run_overlay(demo=None):
         flags = NOACTIVATE if hwnd in (bar_hwnd, menu_hwnd) else through
         user32.SetWindowLongW(hwnd, EXSTYLE, user32.GetWindowLongW(hwnd, EXSTYLE) | flags)
     NOSIZE, NOMOVE, SWP_NOACTIVATE = 1, 2, 0x10
-    for above, below in zip(hwnds[:3], hwnds[1:4]):  # back goes below the bar and the lists
+    for above, below in pairwise(hwnds[:4]):  # back goes below the bar and the lists
         user32.SetWindowPos(below, above, 0, 0, 0, 0, NOSIZE | NOMOVE | SWP_NOACTIVATE)
 
     def show(on):
