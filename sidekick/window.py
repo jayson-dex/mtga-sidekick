@@ -20,6 +20,7 @@ MIN_WIDTH, MIN_HEIGHT = 200, 100
 DOCK_WIDTH = 320
 MIN_PANE = 40  # pixels of either list that always stay visible
 MIN_FONT, MAX_FONT = 6, 30
+MAX_OPACITY = 97  # percent; at 100 tkinter would replace the window, and its handle with it
 
 
 class Tail:
@@ -43,29 +44,32 @@ class Tail:
 
 
 def load_layout():
-    """-> (box, font size, split) as the user left them.
-    box: (x, y, width, height), or None if attached to Arena. split: the upper list's share of the height."""
+    """-> (box, font size, split, opacity) as the user left them.
+    box: (x, y, width, height), or None if attached to Arena. split: the upper list's share of the height.
+    opacity: of the background behind the lists, in percent."""
     try:
         with open(os.path.join(downloads.DATA, "window.json"), encoding="utf-8") as f:
             saved = json.load(f)
         if isinstance(saved, list):  # [width, height, font], up to version 0.0.4
             _, _, font = saved
-            box, split = None, 0.5
+            box, split, opacity = None, 0.5, MAX_OPACITY
         else:
             box, font, split = saved["box"], saved["font"], saved.get("split", 0.5)
+            opacity = saved.get("opacity", MAX_OPACITY)
         font, split = max(MIN_FONT, min(int(font), MAX_FONT)), max(0.0, min(float(split), 1.0))
+        opacity = max(0, min(int(opacity), MAX_OPACITY))
         if box is not None:
             x, y, width, height = map(int, box)
             box = x, y, max(MIN_WIDTH, width), max(MIN_HEIGHT, height)
     except (OSError, ValueError, TypeError, KeyError):
-        return None, 10, 0.5
-    return box, font, split
+        return None, 10, 0.5, MAX_OPACITY
+    return box, font, split, opacity
 
 
-def save_layout(box, font, split):
+def save_layout(box, font, split, opacity):
     os.makedirs(downloads.DATA, exist_ok=True)
     with open(os.path.join(downloads.DATA, "window.json"), "w", encoding="utf-8") as f:
-        json.dump({"box": box, "font": font, "split": split}, f)
+        json.dump({"box": box, "font": font, "split": split, "opacity": opacity}, f)
 
 
 def upper_height(space, split):
@@ -127,6 +131,7 @@ def run_overlay(demo=None):
     from PIL import Image, ImageTk
 
     from sidekick.pane import Pane
+    from sidekick.rows import PANEL
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
@@ -141,9 +146,10 @@ def run_overlay(demo=None):
     font, small, pips = Font(bar, family="Bahnschrift"), Font(bar, family="Bahnschrift"), {}
     # The lists, in those holes; they let clicks through to Arena. Upper: the opponent or a draft. Lower: your deck.
     panes = upper, lower = Pane(bar, font, small, pips), Pane(bar, font, small, pips)
+    back = tk.Toplevel(bar, bg=PANEL)  # the lists' background; they only draw what is on it, so that stays readable
     preview = tk.Toplevel(bar)  # card image next to the line under the mouse
     menu = tk.Toplevel(bar)  # settings, below their button
-    for w in (bar, upper.window, lower.window, preview, menu):
+    for w in (bar, upper.window, lower.window, back, preview, menu):
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         w.attributes("-alpha", 1 if w in (preview, menu) else 0.97)
@@ -169,7 +175,7 @@ def run_overlay(demo=None):
             return corner.x, corner.y, rect.right, rect.bottom
         return 0, 0, bar.winfo_screenwidth(), bar.winfo_screenheight()
 
-    box, size, split = load_layout()
+    box, size, split, opacity = load_layout()
     # A box on no monitor, like one that was unplugged, would leave the overlay out of reach.
     attached = not box or not user32.MonitorFromRect(
         ctypes.byref(wintypes.RECT(box[0], box[1], box[0] + box[2], box[1] + CORNER)), 0
@@ -177,27 +183,33 @@ def run_overlay(demo=None):
     if attached:
         box = dock(*arena_area())
     menu.configure(bg=EDGE_COLOR)
-    tk.Label(menu, text="Text size", bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).pack(
-        side="left", padx=(12, 8), pady=12
-    )
-    slider = tk.Scale(
-        menu,
-        from_=MIN_FONT,
-        to=MAX_FONT,
-        orient="horizontal",
-        showvalue=False,
-        length=140,
-        width=12,
-        bg="#C3CCDC",
-        activebackground="white",
-        troughcolor="#1A2130",
-        bd=0,
-        sliderrelief="flat",
-        highlightthickness=0,
-        cursor="hand2",
-    )
-    slider.set(size)
-    slider.pack(side="left", padx=(0, 12))
+
+    def add_slider(row, text, low, high, value):
+        tk.Label(menu, text=text, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).grid(
+            row=row, column=0, sticky="w", padx=(12, 8), pady=12
+        )
+        slider = tk.Scale(
+            menu,
+            from_=low,
+            to=high,
+            orient="horizontal",
+            showvalue=False,
+            length=140,
+            width=12,
+            bg="#C3CCDC",
+            activebackground="white",
+            troughcolor="#1A2130",
+            bd=0,
+            sliderrelief="flat",
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        slider.set(value)
+        slider.grid(row=row, column=1, padx=(0, 12))
+        return slider
+
+    size_slider = add_slider(0, "Text size", MIN_FONT, MAX_FONT, size)
+    opacity_slider = add_slider(1, "Background opacity", 0, MAX_OPACITY, opacity)
     menu_open = mouse_down = False
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
     handle = tk.Label(title, text=NAME, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
@@ -280,6 +292,9 @@ def run_overlay(demo=None):
         for pane in panes:
             pane.redraw()
 
+    def set_opacity(value):
+        back.attributes("-alpha", int(value) / 100)
+
     def room():
         """Pixels below the title for the lists and the divider."""
         return box[3] - title.winfo_reqheight() - edge()
@@ -295,6 +310,7 @@ def run_overlay(demo=None):
         hole.pack_configure(padx=edge(), pady=(0, edge()))
         bar.geometry(f"{width}x{top if folded else height}+{x}+{y}")
         left, inner = x + edge(), width - 2 * edge()
+        back.geometry(f"{inner}x{room()}+{left}+{y + top}")
         if lower.lines:
             first = upper_height(space(), split)
             divider.place(x=0, y=first, relwidth=1)
@@ -327,7 +343,7 @@ def run_overlay(demo=None):
 
     def release(e):
         try:
-            save_layout(None if attached else box, slider.get(), split)
+            save_layout(None if attached else box, size_slider.get(), split, opacity_slider.get())
         except OSError:
             log_error()
 
@@ -350,7 +366,9 @@ def run_overlay(demo=None):
         w.bind("<ButtonRelease-1>", release)
     bar.bind("<MouseWheel>", lambda e: (lower if e.widget in (divider, heading, grip) else upper).scroll(-e.delta // 2))
     set_size(size)
-    slider.configure(command=set_size)
+    size_slider.configure(command=set_size)
+    set_opacity(opacity)
+    opacity_slider.configure(command=set_opacity)
     notice.bind("<Button-1>", lambda e: restart())
     news_button.bind("<Button-1>", lambda e: close_news())
     bar.update_idletasks()
@@ -359,13 +377,16 @@ def run_overlay(demo=None):
     bar.update()
     EXSTYLE, LAYERED, TRANSPARENT, NOACTIVATE = -20, 0x80000, 0x20, 0x8000000
     SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
-    bar_hwnd, upper_hwnd, lower_hwnd, preview_hwnd, menu_hwnd = hwnds = [
-        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, preview, menu)
+    bar_hwnd, upper_hwnd, lower_hwnd, back_hwnd, preview_hwnd, menu_hwnd = hwnds = [
+        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, back, preview, menu)
     ]
     through = NOACTIVATE | LAYERED | TRANSPARENT
     for hwnd in hwnds:
         flags = NOACTIVATE if hwnd in (bar_hwnd, menu_hwnd) else through
         user32.SetWindowLongW(hwnd, EXSTYLE, user32.GetWindowLongW(hwnd, EXSTYLE) | flags)
+    NOSIZE, NOMOVE, SWP_NOACTIVATE = 1, 2, 0x10
+    for above, below in zip(hwnds[:3], hwnds[1:4]):  # back goes below the bar and the lists
+        user32.SetWindowPos(below, above, 0, 0, 0, 0, NOSIZE | NOMOVE | SWP_NOACTIVATE)
 
     def show(on):
         nonlocal shown
@@ -373,6 +394,7 @@ def run_overlay(demo=None):
         # Not tk's deiconify(): it takes keyboard focus away from Arena.
         for hwnd, visible in (
             (bar_hwnd, on),
+            (back_hwnd, on and not folded),
             (upper_hwnd, on and not folded),
             (lower_hwnd, on and not folded and bool(lower.lines)),
         ):

@@ -21,7 +21,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 Point at a card name to see the card. If the list doesn't fit, scroll the mouse wheel over it.
 In a game, the upper list is what your opponent can do and the lower one is your deck. Each scrolls on its own. Drag the bar between them to give one more room.
 The overlay is attached to the left side of Arena's window. The buttons in its bar, from left to right:
-- **Settings:** text size.
+- **Settings:** text size and background opacity.
 - **Detach:** drag the bar to move the overlay, and its edges or corners to resize it. Click again to attach it.
 - **−** folds the overlay down to its bar, **+** expands it.
 
