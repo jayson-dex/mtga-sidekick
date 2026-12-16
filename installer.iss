@@ -9,6 +9,9 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir=dist
 OutputBaseFilename=MTGA-Sidekick-Setup
+SetupIconFile=build\icon.ico
+; Makes Windows reload icons it remembers from an older version
+ChangesAssociations=yes
 UninstallDisplayIcon={app}\MTGA Sidekick.exe
 CloseApplications=force
 WizardStyle=modern
@@ -19,8 +22,13 @@ Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 Source: "dist\MTGA Sidekick\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
+[Icons]
+Name: "{autoprograms}\MTGA Sidekick"; Filename: "{app}\MTGA Sidekick.exe"
+
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MTGA Sidekick"; ValueData: """{app}\MTGA Sidekick.exe"""; Flags: uninsdeletevalue
+; Written by the overlay and Task Manager to turn the one above off
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "MTGA Sidekick"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
 Filename: "{app}\MTGA Sidekick.exe"; Flags: nowait
