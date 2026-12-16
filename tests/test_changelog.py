@@ -1,7 +1,7 @@
 import pytest
 
 from sidekick import changelog, downloads
-from sidekick.changelog import changes, mark_seen, whats_new
+from sidekick.changelog import News, changes, mark_seen, whats_new
 
 TEXT = """# Changelog
 
@@ -11,7 +11,7 @@ TEXT = """# Changelog
 
 ### New
 
-- Shows more. (#4)
+- Shows more. Scroll to see it. Or don't. (#4, #12)
 
 ### Internal
 
@@ -31,8 +31,16 @@ TEXT = """# Changelog
 
 - Old news. (#1)
 """
-LATEST = ["0.0.10 (2026-12-20)", "New", "- Shows more. (#4)"]
-SKIPPED = ["0.0.9 (2026-12-15)", "Fixed", "- Crashes less. (#3)"]
+LATEST = [
+    News("version", "0.0.10", "2026-12-20"),
+    News("section", "New"),
+    News("change", "Shows more.", "Scroll to see it. Or don't.", "New"),
+]
+SKIPPED = [
+    News("version", "0.0.9", "2026-12-15"),
+    News("section", "Fixed"),
+    News("change", "Crashes less.", "", "Fixed"),
+]
 
 
 def test_changes():

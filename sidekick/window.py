@@ -132,7 +132,7 @@ def run_overlay(demo=None):
     from PIL import Image, ImageTk
 
     from sidekick.pane import Pane
-    from sidekick.rows import PANEL
+    from sidekick.rows import GOLD, INK, PANEL
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
@@ -228,7 +228,11 @@ def run_overlay(demo=None):
     ).grid(row=2, column=0, columnspan=2, sticky="w", padx=8, pady=12)
     menu_open = mouse_down = False
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
-    handle = tk.Label(title, text=NAME, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
+
+    def name():
+        return "What's new" if news else NAME
+
+    handle = tk.Label(title, text=name(), bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
 
     def add_button(command, hint):
         """hint: returns what a click does, shown in the title while the mouse is on the button."""
@@ -246,7 +250,7 @@ def run_overlay(demo=None):
 
         def leave(e):
             button.configure(bg=EDGE_COLOR)
-            handle.configure(text=NAME)
+            handle.configure(text=name())
 
         button.bind("<Button-1>", click)
         button.bind("<Enter>", enter)
@@ -273,11 +277,11 @@ def run_overlay(demo=None):
     )  # packed once there is an update
     news_button = tk.Label(
         title,
-        text="What's new - click to close",
-        bg="#0D47A1",
-        fg="white",
+        text="Close",
+        bg=GOLD,
+        fg=INK,
         font=("Segoe UI", 9, "bold"),
-        padx=8,
+        padx=12,
         cursor="hand2",
     )
     if news:
@@ -549,6 +553,7 @@ def run_overlay(demo=None):
     def close_news():
         news.clear()
         news_button.pack_forget()
+        handle.configure(text=name())
         mark_seen()
 
     def restart():
@@ -584,7 +589,7 @@ def run_overlay(demo=None):
         if active:  # a minimized Arena has no place to follow to
             follow()
         if news:
-            set_lists([(line, None) for line in news], [])
+            set_lists([(n, None) for n in news], [])
             return 300
         if not game:
             try:
