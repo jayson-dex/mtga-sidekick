@@ -464,6 +464,13 @@ def run_overlay(demo=None):
     for above, below in pairwise(hwnds[:4]):  # back goes below the bar and the lists
         user32.SetWindowPos(below, above, 0, 0, 0, 0, NOSIZE | NOMOVE | SWP_NOACTIVATE)
 
+    def show_on_top(hwnd, on):
+        """Show a window above the overlay's others, or hide it. ShowWindow() would leave it where it was, maybe below."""
+        if on:
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, NOSIZE | NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        else:
+            user32.ShowWindow(hwnd, SW_HIDE)
+
     def show(on):
         nonlocal shown
         shown = on
@@ -491,7 +498,7 @@ def run_overlay(demo=None):
         if not new:
             user32.ShowWindow(badges_hwnd, SW_HIDE)
             return
-        # Not ShowWindow(), which would raise it above the lists.
+        # Right below the lists, wherever it was before.
         flags = NOSIZE | NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW
         user32.SetWindowPos(badges_hwnd, back_hwnd, 0, 0, 0, 0, flags)
         x, y, width, height = new[1]
@@ -512,7 +519,7 @@ def run_overlay(demo=None):
             x = on_screen(settings_button).right - menu.winfo_reqwidth()
             menu.geometry(f"+{max(box[0], x)}+{box[1] + title.winfo_height()}")
             menu.update_idletasks()
-        user32.ShowWindow(menu_hwnd, SW_SHOWNOACTIVATE if on else SW_HIDE)
+        show_on_top(menu_hwnd, on)
 
     def close_menu():
         """Close the settings when a mouse press starts outside of them. tkinter doesn't see clicks on Arena."""
@@ -598,7 +605,7 @@ def run_overlay(demo=None):
             y = min(on_screen(label).top, bar.winfo_screenheight() - image.height())
             preview.geometry(f"+{x}+{y}")
             preview.update_idletasks()
-        user32.ShowWindow(preview_hwnd, SW_SHOWNOACTIVATE if path else SW_HIDE)
+        show_on_top(preview_hwnd, path)
 
     def hover_tick():
         try:
