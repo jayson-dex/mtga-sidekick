@@ -17,7 +17,7 @@ class Pane:
             w.bind("<Configure>", lambda e: self.scroll())
 
     def set_lines(self, new):
-        """new: [(text, Rating or Row, card or None)]"""
+        """new: [(text, Rating, Row or News, card or None)]"""
         if new == self.lines:
             return
         self.lines = list(new)

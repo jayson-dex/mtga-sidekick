@@ -1,13 +1,15 @@
-"""Draws a line with a card: color strip, name, note, mana cost and, in a draft, its win rate."""
+"""Draws a line with a card: color strip, name, note, mana cost and, in a draft, its win rate. Also what's new."""
 
 from PIL import Image, ImageDraw, ImageTk
 
+from sidekick.changelog import News
 from sidekick.render import Rating
 
 PANEL, TEXT, DIM, GOLD = "#1C2331", "#EDE6D6", "#8C93A3", "#D9B45B"
 INK = "#1C2330"  # letters on mana symbols; not PANEL, which Windows doesn't draw
 MANA = {"W": "#F3E9C6", "U": "#6FA8DC", "B": "#A99BB0", "R": "#E07A5F", "G": "#6DB07A", "*": GOLD}
 COLORLESS = "#B9BEC9"
+SECTIONS = {"New": GOLD, "Fixed": MANA["G"]}
 FULL_BAR = 8  # percentage points from the average that fill half of the bar column
 
 
@@ -55,9 +57,39 @@ def draw_rating(canvas, rating, right, height, font, color):
     return right - font.measure("00.0") - gap
 
 
+def draw_news(canvas, news, font):
+    line, width = font.metrics("linespace"), canvas.winfo_width()
+    family, size = font.actual("family"), font.cget("size")
+    canvas.delete("all")
+    if news.kind == "version":
+        base = round(line * 2.1)
+        canvas.create_text(0, base, anchor="sw", font=(family, round(size * 1.6), "bold"), fill=TEXT, text=news.text)
+        baseline = base - round(font.metrics("descent") * 0.6)  # the larger font reaches further below its own
+        canvas.create_text(width, baseline, anchor="se", font=font, fill=DIM, text=news.note)
+        height = base
+    elif news.kind == "section":
+        color = SECTIONS.get(news.text, TEXT)
+        canvas.create_text(0, line // 2, anchor="nw", font=(family, size, "bold"), fill=color, text=news.text)
+        height = round(line * 1.7)
+    else:
+        strip = max(3, line // 4)
+        left, gap, bottom = strip + line // 2, line // 5, 0
+        for text, color in ((news.text, TEXT), (news.note, DIM)):
+            if text:
+                item = canvas.create_text(
+                    left, bottom + gap, anchor="nw", font=font, fill=color, text=text, width=max(1, width - left)
+                )
+                bottom = canvas.bbox(item)[3]
+        canvas.create_rectangle(0, gap, strip, bottom, fill=SECTIONS.get(news.section, TEXT), width=0)
+        height = bottom + line // 2
+    canvas.configure(height=height)
+
+
 def draw_row(canvas, row, card, font, small, cache):
-    """row: Rating or Row. font and small: for the text and for the letters in mana symbols.
+    """row: Rating, Row or News. font and small: for the text and for the letters in mana symbols.
     cache: dict that keeps the symbols."""
+    if isinstance(row, News):
+        return draw_news(canvas, row, font)
     line = font.metrics("linespace")
     height, left, right = round(line * 1.4), 0, canvas.winfo_width()
     middle, gap, size = height // 2, line // 2, round(line * 0.95)
