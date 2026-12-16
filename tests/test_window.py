@@ -4,6 +4,7 @@ from sidekick import downloads, window
 from sidekick.window import (
     DOCK_WIDTH,
     card_slots,
+    card_under,
     deck_on_side,
     dock,
     drag,
@@ -76,6 +77,19 @@ def test_card_slots_with_the_deck_on_the_side():
     assert slots[5] == (366, 691)
     assert slots[10] == (366, 959)
     assert card_slots(1280, 960, 1, side=True) == [(112, 376)]
+
+
+@pytest.mark.parametrize("side", [False, True])
+def test_card_under_the_mouse(side):
+    for n, (x, y) in enumerate(card_slots(1920, 1080, 14, side)):
+        assert card_under(x, y, 1920, 1080, 14, side) == n  # on the label
+        assert card_under(x, y - 170, 1920, 1080, 14, side) == n  # at the top of the card
+    x, y = card_slots(1920, 1080, 15, side)[14]
+    assert card_under(x, y, 1920, 1080, 14, side) is None  # the pack has no card there
+    assert card_under(10, 300, 1920, 1080, 14, side) is None
+    assert card_under(1900, 300, 1920, 1080, 14, side) is None
+    assert card_under(960, 60, 1920, 1080, 14, side) is None
+    assert card_under(960, 1070, 1920, 1080, 14, side) is None
 
 
 def test_deck_on_side():

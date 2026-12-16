@@ -9,6 +9,7 @@ import time
 import winreg
 from collections import Counter
 from itertools import pairwise
+from math import floor
 
 from sidekick import VERSION, downloads
 from sidekick.cards import CardDB
@@ -109,21 +110,32 @@ def arena_settings():
         return {}
 
 
+# Arena's draft screen with the deck below and on the side: cards per row, the first one's label, steps to the next.
+# All relative to the window's height; left is from its middle.
+# shortcut: fixed numbers, measured in December 2026, measure again if Arena changes its draft screen
+DRAFT_GRIDS = (8, -0.5222, 0.3292, 0.1481, 0.185), (5, -0.55, 0.392, 0.1815, 0.2481)
+
+
 def card_slots(width, height, count, side=False):
     """The middle of the artist line at the bottom of each card on Arena's draft screen, in a window of this size.
     A label there hides no rules text, and not the tag Arena puts on top of the selected card.
     side: see deck_on_side(). With the deck below, empty for windows narrower than 16:9: not measured."""
     if not side and width < 1.7 * height:
         return []
-    # shortcut: fixed numbers, measured in December 2026, measure again if Arena changes its draft screen
-    # All relative to the height; left is from the middle of the window.
-    per_row, left, top, step_x, step_y = (
-        (5, -0.55, 0.392, 0.1815, 0.2481) if side else (8, -0.5222, 0.3292, 0.1481, 0.185)
-    )
+    per_row, left, top, step_x, step_y = DRAFT_GRIDS[side]
     return [
         (round(width / 2 + height * (left + step_x * (n % per_row))), round(height * (top + step_y * (n // per_row))))
         for n in range(count)
     ]
+
+
+def card_under(x, y, width, height, count, side=False):
+    """Index of the card at this point of the window, None if there is none. The gaps count as part of the cards."""
+    per_row, left, top, step_x, step_y = DRAFT_GRIDS[side]
+    column = floor(((x - width / 2) / height - left) / step_x + 0.5)
+    row = floor((y / height - top - 0.01) / step_y) + 1  # a card ends 1% below the middle of its label
+    n = row * per_row + column
+    return n if 0 <= column < per_row and row >= 0 and n < count else None
 
 
 def grabbed(x, y, width, height):
@@ -204,7 +216,7 @@ def run_overlay(demo=None):
     badges.attributes("-transparentcolor", HOLE)
     badge_canvas = tk.Canvas(badges, bg=HOLE, highlightthickness=0)
     badge_canvas.pack(fill="both", expand=True)
-    badge_font, badges_shown = Font(bar, family="Bahnschrift", weight="bold"), ()
+    badge_font, badges_shown, badge_alone = Font(bar, family="Bahnschrift", weight="bold"), (), None
     title = tk.Frame(bar, bg=EDGE_COLOR)
     title.pack(fill="x")
     hole = tk.Frame(bar, bg=HOLE)
@@ -489,11 +501,11 @@ def run_overlay(demo=None):
 
     def show_badges(ratings):
         """ratings: see render_badges(); empty hides them."""
-        nonlocal badges_shown
+        nonlocal badges_shown, badge_alone
         new = (ratings, arena_area(), deck_on_side(arena_settings())) if ratings else None
         if new == badges_shown:
             return
-        badges_shown = new
+        badges_shown, badge_alone = new, None
         badge_canvas.delete("all")
         if not new:
             user32.ShowWindow(badges_hwnd, SW_HIDE)
@@ -505,12 +517,33 @@ def run_overlay(demo=None):
         badges.geometry(f"{width}x{height}+{x}+{y}")  # after showing it: tkinter doesn't move hidden windows
         badge_font.configure(size=-max(10, height // 70))  # negative: pixels, so it grows with Arena's cards
         half_x, half_y = badge_font.measure("00.0") * 3 // 4, badge_font.metrics("linespace") // 2
-        for (x, y), rating in zip(card_slots(width, height, len(ratings), new[2]), ratings):
+        for n, ((x, y), rating) in enumerate(zip(card_slots(width, height, len(ratings), new[2]), ratings)):
             if rating and rating.rate:
                 badge_canvas.create_rectangle(
-                    x - half_x, y - half_y, x + half_x, y + half_y, fill=PANEL, outline=GOLD if rating.best else DIM
+                    x - half_x,
+                    y - half_y,
+                    x + half_x,
+                    y + half_y,
+                    fill=PANEL,
+                    outline=GOLD if rating.best else DIM,
+                    tags=f"card{n}",
                 )
-                badge_canvas.create_text(x, y, font=badge_font, fill=rating_color(rating), text=f"{rating.rate:.1f}")
+                badge_canvas.create_text(
+                    x, y, font=badge_font, fill=rating_color(rating), text=f"{rating.rate:.1f}", tags=f"card{n}"
+                )
+
+    def uncover_zoom():
+        """Leave only the label of the card under the mouse: Arena shows that card enlarged, over some of the others."""
+        nonlocal badge_alone
+        if not badges_shown:
+            return
+        ratings, (left, top, width, height), on_side = badges_shown
+        x, y = bar.winfo_pointerxy()
+        n = card_under(x - left, y - top, width, height, len(ratings), on_side)
+        if n != badge_alone:
+            badge_alone = n
+            badge_canvas.itemconfigure("all", state="normal" if n is None else "hidden")
+            badge_canvas.itemconfigure(f"card{n}", state="normal")
 
     def show_menu(on):
         nonlocal menu_open
@@ -612,6 +645,7 @@ def run_overlay(demo=None):
             close_menu()
             take_wheel()
             hover()
+            uncover_zoom()
         except Exception:
             log_error()
         bar.after(20 if hook or menu_open else 100, hover_tick)  # often enough to scroll smoothly and not miss a click
