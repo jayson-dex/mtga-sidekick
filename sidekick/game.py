@@ -46,7 +46,8 @@ class Game:
         self.set_code = None
         self.pool, self.bonus, self.in_pool = {}, None, []
         self.cube = None  # instead of set_code and bonus in events that aren't about one set
-        self.pack = None  # draft pack waiting for a pick
+        self.pack = None  # draft pack waiting for a pick, its cards in the order Arena shows them
+        self.drafting = False  # is the draft on the screen?
         self.deck = []
         self.stats = None
         self.logs_off = False
@@ -63,8 +64,11 @@ class Game:
         offered = parse_pack(line)
         if "DETAILED LOGS:" in line:
             self.logs_off = "DISABLED" in line
+        scenes = re.search(r'"fromSceneName": ?"(\w*)", ?"toSceneName": ?"(\w*)"', line)
+        if scenes and "Draft" in scenes[0]:
+            self.drafting = "Draft" in scenes[2]
         if offered:
-            self.pack = offered
+            self.pack, self.drafting = (*offered[:2], self.db.as_displayed(offered[2])), True
             code = self.db.set_of(offered[2])
             # The last cards of a pack can all be from a bonus sheet; a new draft starts with a big pack.
             if code and (not self.stats or self.stats.set_code != code and len(offered[2]) >= 8):

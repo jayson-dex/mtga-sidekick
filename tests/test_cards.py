@@ -20,6 +20,21 @@ def test_card(db):
     assert db.card(999) is None
 
 
+def test_order_on_the_draft_screen(db):
+    # Rarity first, then lands last, colors and ids; a card without an order (107) or an unknown one shifts no other.
+    assert db.as_displayed([999, 103, 107, 106, 102, 101, 104, 101, 110]) == [
+        110,
+        104,
+        101,
+        101,
+        106,
+        102,
+        103,
+        999,
+        107,
+    ]
+
+
 def test_set_of(db):
     assert db.set_of([101, 102, 109]) == "TST"
     assert db.set_of([999]) is None

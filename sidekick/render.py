@@ -10,21 +10,34 @@ Rating = namedtuple("Rating", "rate gain best")  # win rate, points above the se
 Row = namedtuple("Row", "name lead note symbols", defaults=("", "", ()))  # lead: number in front of the name
 
 
-def render_pack(game):
-    pack, pick, grps = game.pack
+def rate_pack(game):
+    """-> ([(Rating, card)] in the order Arena shows the pack, the set's average). Unknown cards are (None, None)."""
     rates = game.stats.rates if game.stats else {}
-    rows = [(rates.get(c.name.split(" // ")[0]), c) for c in map(game.db.card, grps) if c]
-    rows.sort(key=lambda row: -(row[0] or 0))
     average = sum(rates.values()) / len(rates) if rates else None
+    cards = [game.db.card(grp) for grp in game.pack[2]]
+    found = [c and rates.get(c.name.split(" // ")[0]) for c in cards]
+    best = max(filter(None, found), default=None)
+    return [
+        (Rating(rate, rate and rate - average, bool(rate) and rate == best), c) if c else (None, None)
+        for rate, c in zip(found, cards)
+    ], average
+
+
+def render_badges(game):
+    """A Rating or None for each card on Arena's draft screen, empty while that isn't open."""
+    return [rating for rating, _ in rate_pack(game)[0]] if game.pack and game.drafting else []
+
+
+def render_pack(game):
+    pack, pick, _ = game.pack
+    rows, average = rate_pack(game)
     out = [(f"Pack {pack}, pick {pick}", None), ("Win rates when drawn: data from 17Lands", None)]
-    if rates:
+    if average:
         out.append((f"Set average: {average:.1f}%", None))
     out.append(("", None))
     if game.stats and game.stats.note:
         out += [(game.stats.note, None), ("", None)]
-    for rate, card in rows:
-        out.append((Rating(rate, rate and rate - average, bool(rate) and rate == rows[0][0]), card))
-    return out
+    return out + sorted((row for row in rows if row[1]), key=lambda row: -(row[0].rate or 0))
 
 
 def detailed_odds(left, cards):

@@ -167,6 +167,16 @@ class CardDB:
                 cards.setdefault(half.name, half._replace(grp=whole))
         return {n: c for n, c in cards.items() if LAND not in c.types or c.hand}
 
+    def as_displayed(self, grps):
+        """A draft pack's card ids in the order Arena shows them. Those it has no order for go last."""
+        rows = self.query(
+            "select GrpId, Order_MythicToCommon, Order_LandLast, Order_ColorOrder from Cards "
+            f"where Order_MythicToCommon is not null and GrpId in ({','.join('?' * len(grps))})",
+            grps,
+        )
+        order = {grp: (*keys, grp) for grp, *keys in rows}
+        return sorted(grps, key=lambda grp: (grp not in order, order.get(grp, ())))
+
     def set_of(self, grps):
         """The set more than half of these cards belong to, None for a cube."""
         rows = self.query(f"select GrpId, ExpansionCode from Cards where GrpId in ({','.join('?' * len(grps))})", grps)

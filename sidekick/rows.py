@@ -36,6 +36,10 @@ def fit(text, font, width):
     return text.rstrip() + "…"
 
 
+def rating_color(rating):
+    return GOLD if rating.best else DIM if rating.gain is not None and rating.gain < 0 else TEXT
+
+
 def draw_rating(canvas, rating, right, height, font, color):
     """Win rate and its bar from the set's average. -> where the space left of them ends"""
     line = font.metrics("linespace")
@@ -96,7 +100,7 @@ def draw_row(canvas, row, card, font, small, cache):
     canvas.delete("all")
     if isinstance(row, Rating):
         name, note, symbols = card.name, "", card.symbols
-        color = GOLD if row.best else DIM if row.gain is not None and row.gain < 0 else TEXT
+        color = rating_color(row)
         right = draw_rating(canvas, row, right, height, font, color)
     else:
         name, note, symbols, color = row.name, row.note, row.symbols, TEXT

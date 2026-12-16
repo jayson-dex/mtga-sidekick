@@ -31,6 +31,7 @@ CARDS = [  # id, name, types, colors, cost, abilities, primary, linked face type
     (206, "Old Guest", "4", "4", "oR", "", 1, 0, "", "SPG"),
 ]
 RELEASES = {203: "SPG-TST", 204: "Y26-TST", 206: "SPG-OLD"}
+ORDER = {104: 1, 110: 0}  # rarity: 0 mythic, 3 common
 UNNUMBERED = (203, 205, 206)
 TYPES = {"2": "Creature", "4": "Instant", "5": "Basic Land", "10": "Sorcery"}
 SUBTYPES = {104: "Ogre Warrior", 106: "Giant"}
@@ -61,12 +62,12 @@ def db(tmp_path_factory):
         con.execute(
             "create table Cards (GrpId, TitleId, Types, Colors, OldSchoolManaText, AbilityIds, IsPrimaryCard,"
             " LinkedFaceType, LinkedFaceGrpIds, ExpansionCode, TypeTextId, SubtypeTextId, CollectorNumber,"
-            " DigitalReleaseSet, IsToken)"
+            " DigitalReleaseSet, IsToken, Order_MythicToCommon, Order_LandLast, Order_ColorOrder)"
         )
         con.execute("create table Abilities (Id, TextId, OldSchoolManaText, LoyaltyCost)")
         con.execute("create table Localizations_enUS (LocId, Formatted, Loc)")
         con.executemany(
-            "insert into Cards values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",
+            "insert into Cards values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)",
             [
                 (
                     c[0],
@@ -76,6 +77,7 @@ def db(tmp_path_factory):
                     3000 + c[0],
                     "0" if c[0] in UNNUMBERED else str(c[0]),
                     RELEASES.get(c[0], ""),
+                    *((ORDER.get(c[0], 3), int(c[2] == "5"), int(c[3] or 5) - 1) if c[6] else (None,) * 3),
                 )
                 for c in CARDS
             ],

@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sidekick.render import Row, detailed_odds, render
+from sidekick.render import Row, detailed_odds, render, render_badges
 
 WAITING = [("Waiting for a draft pack or a game...", None)], []
 
@@ -25,6 +25,25 @@ def test_draft_pack(game):
     assert [rating for rating, card in render(game)[0] if card] == [(None, None, False)] * 3
     list(game.feed("[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}"))
     assert render(game) == WAITING
+
+
+def test_badges_follow_the_draft_screen(game):
+    def scene(old, new):
+        list(game.feed(f'Client.SceneChange {{"fromSceneName":"{old}","toSceneName":"{new}","initiator":"User"}}'))
+
+    assert render_badges(game) == []
+    list(game.feed('Draft.Notify {"SelfPick":2,"SelfPack":1,"PackCards":"999,101,106,104"}'))
+    ratings = render_badges(game)  # in Arena's order: Ogre, Bolt, Giant, unknown
+    assert [r and r.rate for r in ratings] == [None, 60.04, 61.5, None]
+    assert [bool(r and r.best) for r in ratings] == [False, False, True, False]
+    scene("Draft", "Home")
+    assert render_badges(game) == []
+    scene("Home", "Store")
+    assert render_badges(game) == []
+    scene("Home", "Draft")
+    assert render_badges(game) == ratings
+    list(game.feed("[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}"))
+    assert render_badges(game) == []
 
 
 def test_detailed_logs_off(game):
