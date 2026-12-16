@@ -11,6 +11,7 @@ class Pane:
         self.font, self.small, self.pips = font, small, pips
         self.lines, self.labels, self.scrolled, self.wrap = [], [], 0, 1
         self.window = tk.Toplevel(parent, bg=PANEL)
+        self.window.attributes("-transparentcolor", PANEL)  # the overlay has a background of its own behind this
         self.content = tk.Frame(self.window, bg=PANEL)
         for w in (self.window, self.content):
             w.bind("<Configure>", lambda e: self.scroll())

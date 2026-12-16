@@ -5,6 +5,7 @@ from PIL import Image, ImageDraw, ImageTk
 from sidekick.render import Rating
 
 PANEL, TEXT, DIM, GOLD = "#1C2331", "#EDE6D6", "#8C93A3", "#D9B45B"
+INK = "#1C2330"  # letters on mana symbols; not PANEL, which Windows doesn't draw
 MANA = {"W": "#F3E9C6", "U": "#6FA8DC", "B": "#A99BB0", "R": "#E07A5F", "G": "#6DB07A", "*": GOLD}
 COLORLESS = "#B9BEC9"
 FULL_BAR = 8  # percentage points from the average that fill half of the bar column
@@ -83,7 +84,7 @@ def draw_row(canvas, row, card, font, small, cache):
     for symbol in reversed(symbols):
         canvas.create_image(right, middle, anchor="e", image=pip(symbol, size, cache))
         if "/" not in symbol:  # two letters don't fit; the two colors say it
-            canvas.create_text(right - size / 2, middle, font=small, fill=PANEL, text=symbol)
+            canvas.create_text(right - size / 2, middle, font=small, fill=INK, text=symbol)
         right -= size + 2
     right -= gap * bool(symbols)
 
