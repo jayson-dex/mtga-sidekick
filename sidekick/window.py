@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import sys
+import threading
 import time
 import winreg
 from collections import Counter
@@ -187,6 +188,7 @@ def run_overlay(demo=None):
 
     from sidekick.pane import Pane
     from sidekick.rows import DIM, GOLD, INK, PANEL, rating_color
+    from sidekick.tray import start_tray
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
@@ -640,7 +642,12 @@ def run_overlay(demo=None):
             preview.update_idletasks()
         show_on_top(preview_hwnd, path)
 
+    quitting = threading.Event()  # set by the tray icon's thread, which can't call tkinter
+
     def hover_tick():
+        if quitting.is_set():
+            bar.quit()
+            return
         try:
             close_menu()
             take_wheel()
@@ -648,7 +655,8 @@ def run_overlay(demo=None):
             uncover_zoom()
         except Exception:
             log_error()
-        bar.after(20 if hook or menu_open else 100, hover_tick)  # often enough to scroll smoothly and not miss a click
+        # Often enough to scroll smoothly and not miss a click.
+        bar.after(20 if hook or menu_open else 100 if shown else 500, hover_tick)
 
     def fold():
         """Toggle between the full overlay and just the title bar."""
@@ -739,4 +747,8 @@ def run_overlay(demo=None):
     show_badges([])
     hover_tick()
     bar.after(50, tick)
-    bar.mainloop()
+    tray = start_tray(NAME, quitting.set)
+    try:
+        bar.mainloop()
+    finally:
+        tray.stop()

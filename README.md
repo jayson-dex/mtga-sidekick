@@ -29,6 +29,7 @@ The overlay is attached to the left side of Arena's window. The buttons in its b
 - **−** folds the overlay down to its bar, **+** expands it.
 
 It updates itself: new releases install in the background while Arena is closed. During a game, click "Update ready" in the bar to update right away.
+Right-click its icon next to the Windows clock to quit, or to turn off "Start with Windows". Start it again from the Start menu.
 Uninstall under Windows Settings > Apps.
 
 ## Setup
@@ -58,6 +59,7 @@ Local builds have no version and never update themselves.
 - `sidekick/game.py`: draft and game state from Arena's log, and what the opponent can play.
 - `sidekick/render.py`: the lines the overlay shows. `sidekick/rows.py`: draws the ones with a card.
   `sidekick/pane.py`: a scrollable list of them.
+- `sidekick/tray.py`: the icon next to the clock, and starting with Windows.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
 - `sidekick/changelog.py`: what's new after an update.
 - `sidekick/downloads.py`: 17Lands win rates, Scryfall images, updates, error log.
