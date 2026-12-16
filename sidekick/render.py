@@ -1,8 +1,9 @@
 """Turns the state into the overlay's lines: (text, Rating or Row, card or None)."""
 
-from collections import namedtuple
+from collections import Counter, namedtuple
+from math import comb
 
-from sidekick.cards import CREATURE, LAND
+from sidekick.cards import CREATURE, INSTANT, LAND, SORCERY
 from sidekick.mana import COLORS, unit_symbol
 
 Rating = namedtuple("Rating", "rate gain best")  # win rate, points above the set's average (both None if unknown)
@@ -26,14 +27,36 @@ def render_pack(game):
     return out
 
 
-def render_deck(game):
+def detailed_odds(left, cards):
+    """Lines with the chances of your next draws. left: {name: copies}, not empty. Counts each card as one type only."""
+    count = Counter()
+    for name, copies in left.items():
+        types = cards[name].types
+        kind = next((k for k in (LAND, CREATURE, INSTANT, SORCERY) if k in types), "other")
+        count[kind] += copies
+    total = sum(left.values())
+    land, creature, spell, other = (
+        100 * n / total for n in (count[LAND], count[CREATURE], count[INSTANT] + count[SORCERY], count["other"])
+    )
+    draws = min(3, total)
+    soon = 100 - 100 * comb(total - count[LAND], draws) / comb(total, draws)
+    return [
+        (f"Next draw: {land:.2f}% land, {creature:.2f}% creature", None),
+        (f"{spell:.2f}% instant/sorcery, {other:.2f}% other", None),
+        (f"Land within 3 draws: {soon:.2f}%", None),
+    ]
+
+
+def render_deck(game, detailed=False):
     cards = {c.name: c for c in map(game.db.card, game.deck) if c}  # by name: basics can have different art
     if not cards:
         return []
     size, left = game.library()
     rows = sorted((cards[n] for n in left), key=lambda c: (LAND in c.types, c.cost[0] + len(c.cost[1]), c.name))
     out = [(f"Left in your deck ({size})", None)]
-    if left:
+    if left and detailed:
+        out += detailed_odds(left, cards)
+    elif left:
         land, creature = (
             100 * sum(left[c.name] for c in rows if kind in c.types) / sum(left.values()) for kind in (LAND, CREATURE)
         )
@@ -54,8 +77,9 @@ def shorten(text):
     return text if len(text) < 90 else text[:87] + "..."
 
 
-def render(game):
-    """The overlay's lines as (text, Rating or Row, card or None). -> (upper list, lower list: your deck or empty)"""
+def render(game, detailed=False):
+    """The overlay's lines as (text, Rating or Row, card or None). -> (upper list, lower list: your deck or empty)
+    detailed: show more about the chances of your next draws"""
     if game.logs_off:
         return [
             ("Arena's detailed logs are off. In Arena: Options > Account >", None),
@@ -79,4 +103,4 @@ def render(game):
         out += render_maybe(v["maybe"])
     elif not v["sure"]:
         out += [("", None), ("Nothing found at this mana", None)]
-    return out, render_deck(game)
+    return out, render_deck(game, detailed)

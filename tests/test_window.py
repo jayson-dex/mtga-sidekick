@@ -3,15 +3,15 @@ import pytest
 from sidekick import downloads, window
 from sidekick.window import DOCK_WIDTH, dock, drag, grabbed, import_unlocked, load_layout, save_layout, upper_height
 
-DEFAULT = (None, 10, 0.5, 97)
+DEFAULT = (None, 10, 0.5, 97, False)
 
 
 @pytest.mark.parametrize("box", [None, (-300, 40, 700, 300)])
 def test_layout_is_remembered(tmp_path, monkeypatch, box):
     monkeypatch.setattr(downloads, "DATA", str(tmp_path / "data"))
     assert load_layout() == DEFAULT
-    save_layout(box, 14, 0.3, 40)
-    assert load_layout() == (box, 14, 0.3, 40)
+    save_layout(box, 14, 0.3, 40, True)
+    assert load_layout() == (box, 14, 0.3, 40, True)
 
 
 @pytest.mark.parametrize(
@@ -24,11 +24,11 @@ def test_layout_is_remembered(tmp_path, monkeypatch, box):
         ("[1, 2, null]", DEFAULT),
         ('{"box": [1, 2], "font": 12}', DEFAULT),
         ('{"box": 5, "font": 12}', DEFAULT),
-        ("[700, 300, 14]", (None, 14, 0.5, 97)),  # written by version 0.0.4
-        ('{"box": [5, 6, 1, 1], "font": 1}', ((5, 6, 200, 100), 6, 0.5, 97)),
-        ('{"box": null, "font": 999, "split": 7}', (None, 30, 1, 97)),
-        ('{"box": null, "font": 12, "opacity": 100}', (None, 12, 0.5, 97)),
-        ('{"box": null, "font": 12, "opacity": -5}', (None, 12, 0.5, 0)),
+        ("[700, 300, 14]", (None, 14, 0.5, 97, False)),  # written by version 0.0.4
+        ('{"box": [5, 6, 1, 1], "font": 1}', ((5, 6, 200, 100), 6, 0.5, 97, False)),
+        ('{"box": null, "font": 999, "split": 7}', (None, 30, 1, 97, False)),
+        ('{"box": null, "font": 12, "opacity": 100}', (None, 12, 0.5, 97, False)),
+        ('{"box": null, "font": 12, "opacity": -5}', (None, 12, 0.5, 0, False)),
         ('{"box": null, "font": 12, "opacity": null}', DEFAULT),
         ('{"box": null, "font": 12, "split": null}', DEFAULT),
     ],

@@ -9,7 +9,7 @@ from contextlib import closing
 
 from sidekick.mana import COLORS, parse_cost, symbols
 
-CREATURE, INSTANT, LAND, FLASH = "2", "4", "5", "7"
+CREATURE, INSTANT, LAND, SORCERY, FLASH = "2", "4", "5", "10", "7"
 
 # hand: [(cost, text)] of abilities activated by discarding the card; faces: ids of its other faces or halves;
 # symbols: the mana cost as printed; kinds: words of its type line, in lower case
