@@ -2,6 +2,27 @@
 
 <!-- towncrier release notes start -->
 
+## 0.1.0 (2026-12-16)
+
+### New
+
+- In a draft, each card's win rate is also shown on the card itself in Arena. "Win rates on cards in drafts" in the settings turns this off. (#8)
+- "Ignore any-color mana in hand guesses" in the settings shortens the list of cards your opponent could hold: Treasures and mana creatures then only count as the colors of their lands. (#24)
+- "Detailed draw odds" in the settings shows the chances of your next draw with two decimals and for more card types, and how likely you draw a land within 3 draws. (#25)
+- What's new after an update is easier to read: clear headings for versions and changes, and no more issue numbers. (#31)
+- A slider in the settings makes the overlay's background translucent. The text stays solid.
+- Sidekick now has an icon next to the Windows clock. Right-click it to quit or to stop Sidekick from starting with Windows. The Start menu has an entry to start it again, and the program has the same icon everywhere.
+
+### Fixed
+
+- The overlay no longer fails to start with "DLL load failed" when another program, like a virus scanner, briefly locks its files.
+- The settings no longer open behind the overlay.
+
+### Internal
+
+- Code style is now checked with Ruff.
+
+
 ## 0.0.5 (2026-12-14)
 
 ### New
