@@ -1,1 +1,0 @@
-Sidekick now has an icon next to the Windows clock. Right-click it to quit or to stop Sidekick from starting with Windows. The Start menu has an entry to start it again, and the program has the same icon everywhere.
