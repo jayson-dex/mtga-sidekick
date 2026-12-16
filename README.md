@@ -2,7 +2,7 @@
 
 Overlay for Magic: The Gathering Arena Limited (Windows).
 
-- **Draft:** shows each card's win rate when drawn. Win rates are calculated from
+- **Draft:** shows each card's win rate when drawn, in a list and on the cards in Arena. Win rates are calculated from
   [17Lands public game data](https://www.17lands.com/public_datasets) (CC BY 4.0).
 - **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
   and every instant, flash card or discard/cycling effect of the set they could be holding.
@@ -21,9 +21,10 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 Point at a card name to see the card. If the list doesn't fit, scroll the mouse wheel over it.
 In a game, the upper list is what your opponent can do and the lower one is your deck. Each scrolls on its own. Drag the bar between them to give one more room.
 The overlay is attached to the left side of Arena's window. The buttons in its bar, from left to right:
-- **Settings:** text size, background opacity, detailed draw odds and ignoring any-color mana.
+- **Settings:** text size, background opacity, detailed draw odds, ignoring any-color mana and win rates on cards.
   Detailed odds add decimals, more card types and the chance of a land within 3 draws.
   Ignoring any-color mana shortens the hand guesses: a Treasure or mana creature then only counts as the colors of your opponent's lands.
+  Win rates on cards puts them on the cards in Arena's draft screen, also while the overlay is folded.
 - **Detach:** drag the bar to move the overlay, and its edges or corners to resize it. Click again to attach it.
 - **−** folds the overlay down to its bar, **+** expands it.
 
@@ -73,6 +74,7 @@ Before committing, run `python -m ruff check --fix` and `python -m ruff format`.
 ## Limits
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.
 - In Premier Draft, the first pack may not show.
+- With the deck below the pack, win rates on the cards need a window of 16:9 or wider. If Arena changes its draft screen, they can be out of place.
 - If a cube changed since 17Lands' last data, its new cards are missing from the hand guesses.
 - Convoke, free spells and mana filter lands are not counted, so an empty list is no guarantee.
 

@@ -6,14 +6,17 @@ import os
 import sqlite3
 import sys
 import time
+import winreg
+from collections import Counter
 from itertools import pairwise
+from math import floor
 
 from sidekick import VERSION, downloads
 from sidekick.cards import CardDB
 from sidekick.changelog import mark_seen, whats_new
 from sidekick.downloads import Images, Updater, log_error
 from sidekick.game import Game
-from sidekick.render import render
+from sidekick.render import render, render_badges
 
 LOG = os.path.expandvars(r"%USERPROFILE%\AppData\LocalLow\Wizards Of The Coast\MTGA\Player.log")
 EDGE, CORNER = 6, 16  # pixels: how thick the edges are, and how far a corner reaches along them
@@ -45,34 +48,35 @@ class Tail:
 
 
 def load_layout():
-    """-> (box, font size, split, opacity, detailed, ignore_any) as the user left them.
+    """-> (box, font size, split, opacity, detailed, ignore_any, on_cards) as the user left them.
     box: (x, y, width, height), or None if attached to Arena. split: the upper list's share of the height.
-    opacity: of the background behind the lists, in percent. detailed, ignore_any: see render()."""
+    opacity: of the background behind the lists, in percent. detailed, ignore_any: see render().
+    on_cards: show win rates on the cards in Arena's draft screen."""
     try:
         with open(os.path.join(downloads.DATA, "window.json"), encoding="utf-8") as f:
             saved = json.load(f)
         if isinstance(saved, list):  # [width, height, font], up to version 0.0.4
             _, _, font = saved
-            box, split, opacity, detailed, ignore_any = None, 0.5, MAX_OPACITY, False, False
+            box, split, opacity, detailed, ignore_any, on_cards = None, 0.5, MAX_OPACITY, False, False, True
         else:
             box, font, split = saved["box"], saved["font"], saved.get("split", 0.5)
             opacity, detailed = saved.get("opacity", MAX_OPACITY), bool(saved.get("detailed", False))
-            ignore_any = bool(saved.get("ignore_any", False))
+            ignore_any, on_cards = bool(saved.get("ignore_any", False)), bool(saved.get("on_cards", True))
         font, split = max(MIN_FONT, min(int(font), MAX_FONT)), max(0.0, min(float(split), 1.0))
         opacity = max(0, min(int(opacity), MAX_OPACITY))
         if box is not None:
             x, y, width, height = map(int, box)
             box = x, y, max(MIN_WIDTH, width), max(MIN_HEIGHT, height)
     except (OSError, ValueError, TypeError, KeyError):
-        return None, 10, 0.5, MAX_OPACITY, False, False
-    return box, font, split, opacity, detailed, ignore_any
+        return None, 10, 0.5, MAX_OPACITY, False, False, True
+    return box, font, split, opacity, detailed, ignore_any, on_cards
 
 
-def save_layout(box, font, split, opacity, detailed, ignore_any):
+def save_layout(box, font, split, opacity, detailed, ignore_any, on_cards):
     os.makedirs(downloads.DATA, exist_ok=True)
     with open(os.path.join(downloads.DATA, "window.json"), "w", encoding="utf-8") as f:
         layout = {"box": box, "font": font, "split": split, "opacity": opacity}
-        json.dump({**layout, "detailed": detailed, "ignore_any": ignore_any}, f)
+        json.dump({**layout, "detailed": detailed, "ignore_any": ignore_any, "on_cards": on_cards}, f)
 
 
 def upper_height(space, split):
@@ -84,6 +88,54 @@ def upper_height(space, split):
 def dock(x, y, width, height):
     """Where the attached overlay goes in Arena's area: on the left, in the middle 60% of the height."""
     return x, y + height // 5, DOCK_WIDTH, max(MIN_HEIGHT, height * 3 // 5)
+
+
+def deck_on_side(settings):
+    """Is the deck to the right of the pack on Arena's draft screen, instead of below it?
+    settings: {name: value} Arena saved, like {"<account>.DeckBuilder.ColumnView_h123": 1}"""
+    # shortcut: takes the account with the most settings, upgrade if the log ever says who is logged in
+    accounts = Counter(name.split(".")[0] for name in settings)
+    views = {name.split(".")[0]: value for name, value in settings.items() if ".DeckBuilder.ColumnView_h" in name}
+    return bool(views) and views[max(views, key=accounts.get)] == 0
+
+
+def arena_settings():
+    """What Arena saved in the registry, see deck_on_side(). It writes changes right away."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Wizards Of The Coast\MTGA") as key:
+            return {
+                name: value for name, value, _ in (winreg.EnumValue(key, i) for i in range(winreg.QueryInfoKey(key)[1]))
+            }
+    except OSError:
+        return {}
+
+
+# Arena's draft screen with the deck below and on the side: cards per row, the first one's label, steps to the next.
+# All relative to the window's height; left is from its middle.
+# shortcut: fixed numbers, measured in December 2026, measure again if Arena changes its draft screen
+DRAFT_GRIDS = (8, -0.5222, 0.3292, 0.1481, 0.185), (5, -0.55, 0.392, 0.1815, 0.2481)
+
+
+def card_slots(width, height, count, side=False):
+    """The middle of the artist line at the bottom of each card on Arena's draft screen, in a window of this size.
+    A label there hides no rules text, and not the tag Arena puts on top of the selected card.
+    side: see deck_on_side(). With the deck below, empty for windows narrower than 16:9: not measured."""
+    if not side and width < 1.7 * height:
+        return []
+    per_row, left, top, step_x, step_y = DRAFT_GRIDS[side]
+    return [
+        (round(width / 2 + height * (left + step_x * (n % per_row))), round(height * (top + step_y * (n // per_row))))
+        for n in range(count)
+    ]
+
+
+def card_under(x, y, width, height, count, side=False):
+    """Index of the card at this point of the window, None if there is none. The gaps count as part of the cards."""
+    per_row, left, top, step_x, step_y = DRAFT_GRIDS[side]
+    column = floor(((x - width / 2) / height - left) / step_x + 0.5)
+    row = floor((y / height - top - 0.01) / step_y) + 1  # a card ends 1% below the middle of its label
+    n = row * per_row + column
+    return n if 0 <= column < per_row and row >= 0 and n < count else None
 
 
 def grabbed(x, y, width, height):
@@ -134,7 +186,7 @@ def run_overlay(demo=None):
     from PIL import Image, ImageTk
 
     from sidekick.pane import Pane
-    from sidekick.rows import GOLD, INK, PANEL
+    from sidekick.rows import DIM, GOLD, INK, PANEL, rating_color
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     ERROR_ALREADY_EXISTS = 183
@@ -152,7 +204,8 @@ def run_overlay(demo=None):
     back = tk.Toplevel(bar, bg=PANEL)  # the lists' background; they only draw what is on it, so that stays readable
     preview = tk.Toplevel(bar)  # card image next to the line under the mouse
     menu = tk.Toplevel(bar)  # settings, below their button
-    for w in (bar, upper.window, lower.window, back, preview, menu):
+    badges = tk.Toplevel(bar)  # win rates on the cards in Arena's draft screen
+    for w in (bar, upper.window, lower.window, back, badges, preview, menu):
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         w.attributes("-alpha", 1 if w in (preview, menu) else 0.97)
@@ -160,6 +213,10 @@ def run_overlay(demo=None):
     HOLE = "#010203"  # Windows doesn't draw this color and lets clicks on it through
     bar.configure(bg=EDGE_COLOR)
     bar.attributes("-transparentcolor", HOLE)
+    badges.attributes("-transparentcolor", HOLE)
+    badge_canvas = tk.Canvas(badges, bg=HOLE, highlightthickness=0)
+    badge_canvas.pack(fill="both", expand=True)
+    badge_font, badges_shown, badge_alone = Font(bar, family="Bahnschrift", weight="bold"), (), None
     title = tk.Frame(bar, bg=EDGE_COLOR)
     title.pack(fill="x")
     hole = tk.Frame(bar, bg=HOLE)
@@ -178,7 +235,7 @@ def run_overlay(demo=None):
             return corner.x, corner.y, rect.right, rect.bottom
         return 0, 0, bar.winfo_screenwidth(), bar.winfo_screenheight()
 
-    box, size, split, opacity, detailed, ignore_any = load_layout()
+    box, size, split, opacity, detailed, ignore_any, on_cards = load_layout()
     # A box on no monitor, like one that was unplugged, would leave the overlay out of reach.
     attached = not box or not user32.MonitorFromRect(
         ctypes.byref(wintypes.RECT(box[0], box[1], box[0] + box[2], box[1] + CORNER)), 0
@@ -234,6 +291,7 @@ def run_overlay(demo=None):
 
     detailed_on = add_checkbox(2, "Detailed draw odds", detailed)
     ignore_any_on = add_checkbox(3, "Ignore any-color mana in hand guesses", ignore_any)
+    on_cards_on = add_checkbox(4, "Win rates on cards in drafts", on_cards)
     menu_open = mouse_down = False
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
 
@@ -373,7 +431,7 @@ def run_overlay(demo=None):
         try:
             saved_box = None if attached else box
             sliders = size_slider.get(), split, opacity_slider.get()
-            save_layout(saved_box, *sliders, detailed_on.get(), ignore_any_on.get())
+            save_layout(saved_box, *sliders, detailed_on.get(), ignore_any_on.get(), on_cards_on.get())
         except OSError:
             log_error()
 
@@ -407,16 +465,23 @@ def run_overlay(demo=None):
     bar.update()
     EXSTYLE, LAYERED, TRANSPARENT, NOACTIVATE = -20, 0x80000, 0x20, 0x8000000
     SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
-    bar_hwnd, upper_hwnd, lower_hwnd, back_hwnd, preview_hwnd, menu_hwnd = hwnds = [
-        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, back, preview, menu)
+    bar_hwnd, upper_hwnd, lower_hwnd, back_hwnd, badges_hwnd, preview_hwnd, menu_hwnd = hwnds = [
+        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, back, badges, preview, menu)
     ]
     through = NOACTIVATE | LAYERED | TRANSPARENT
     for hwnd in hwnds:
         flags = NOACTIVATE if hwnd in (bar_hwnd, menu_hwnd) else through
         user32.SetWindowLongW(hwnd, EXSTYLE, user32.GetWindowLongW(hwnd, EXSTYLE) | flags)
-    NOSIZE, NOMOVE, SWP_NOACTIVATE = 1, 2, 0x10
+    NOSIZE, NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 1, 2, 0x10, 0x40
     for above, below in pairwise(hwnds[:4]):  # back goes below the bar and the lists
         user32.SetWindowPos(below, above, 0, 0, 0, 0, NOSIZE | NOMOVE | SWP_NOACTIVATE)
+
+    def show_on_top(hwnd, on):
+        """Show a window above the overlay's others, or hide it. ShowWindow() would leave it where it was, maybe below."""
+        if on:
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, NOSIZE | NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        else:
+            user32.ShowWindow(hwnd, SW_HIDE)
 
     def show(on):
         nonlocal shown
@@ -434,6 +499,52 @@ def run_overlay(demo=None):
         else:
             show_menu(False)
 
+    def show_badges(ratings):
+        """ratings: see render_badges(); empty hides them."""
+        nonlocal badges_shown, badge_alone
+        new = (ratings, arena_area(), deck_on_side(arena_settings())) if ratings else None
+        if new == badges_shown:
+            return
+        badges_shown, badge_alone = new, None
+        badge_canvas.delete("all")
+        if not new:
+            user32.ShowWindow(badges_hwnd, SW_HIDE)
+            return
+        # Right below the lists, wherever it was before.
+        flags = NOSIZE | NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW
+        user32.SetWindowPos(badges_hwnd, back_hwnd, 0, 0, 0, 0, flags)
+        x, y, width, height = new[1]
+        badges.geometry(f"{width}x{height}+{x}+{y}")  # after showing it: tkinter doesn't move hidden windows
+        badge_font.configure(size=-max(10, height // 70))  # negative: pixels, so it grows with Arena's cards
+        half_x, half_y = badge_font.measure("00.0") * 3 // 4, badge_font.metrics("linespace") // 2
+        for n, ((x, y), rating) in enumerate(zip(card_slots(width, height, len(ratings), new[2]), ratings)):
+            if rating and rating.rate:
+                badge_canvas.create_rectangle(
+                    x - half_x,
+                    y - half_y,
+                    x + half_x,
+                    y + half_y,
+                    fill=PANEL,
+                    outline=GOLD if rating.best else DIM,
+                    tags=f"card{n}",
+                )
+                badge_canvas.create_text(
+                    x, y, font=badge_font, fill=rating_color(rating), text=f"{rating.rate:.1f}", tags=f"card{n}"
+                )
+
+    def uncover_zoom():
+        """Leave only the label of the card under the mouse: Arena shows that card enlarged, over some of the others."""
+        nonlocal badge_alone
+        if not badges_shown:
+            return
+        ratings, (left, top, width, height), on_side = badges_shown
+        x, y = bar.winfo_pointerxy()
+        n = card_under(x - left, y - top, width, height, len(ratings), on_side)
+        if n != badge_alone:
+            badge_alone = n
+            badge_canvas.itemconfigure("all", state="normal" if n is None else "hidden")
+            badge_canvas.itemconfigure(f"card{n}", state="normal")
+
     def show_menu(on):
         nonlocal menu_open
         menu_open = on
@@ -441,7 +552,7 @@ def run_overlay(demo=None):
             x = on_screen(settings_button).right - menu.winfo_reqwidth()
             menu.geometry(f"+{max(box[0], x)}+{box[1] + title.winfo_height()}")
             menu.update_idletasks()
-        user32.ShowWindow(menu_hwnd, SW_SHOWNOACTIVATE if on else SW_HIDE)
+        show_on_top(menu_hwnd, on)
 
     def close_menu():
         """Close the settings when a mouse press starts outside of them. tkinter doesn't see clicks on Arena."""
@@ -527,13 +638,14 @@ def run_overlay(demo=None):
             y = min(on_screen(label).top, bar.winfo_screenheight() - image.height())
             preview.geometry(f"+{x}+{y}")
             preview.update_idletasks()
-        user32.ShowWindow(preview_hwnd, SW_SHOWNOACTIVATE if path else SW_HIDE)
+        show_on_top(preview_hwnd, path)
 
     def hover_tick():
         try:
             close_menu()
             take_wheel()
             hover()
+            uncover_zoom()
         except Exception:
             log_error()
         bar.after(20 if hook or menu_open else 100, hover_tick)  # often enough to scroll smoothly and not miss a click
@@ -585,6 +697,7 @@ def run_overlay(demo=None):
         arena = user32.FindWindowW("UnityWndClass", "MTGA")
         if not arena:
             game = None
+            show_badges([])
             if shown:
                 show(False)
             if updater.setup:  # during a game only when asked to
@@ -598,6 +711,7 @@ def run_overlay(demo=None):
         if active:  # a minimized Arena has no place to follow to
             follow()
         if news:
+            show_badges([])
             set_lists([(n, None) for n in news], [])
             return 300
         if not game:
@@ -610,6 +724,7 @@ def run_overlay(demo=None):
             for _ in game.feed(line):
                 pass
         set_lists(*render(game, detailed_on.get(), ignore_any_on.get()))
+        show_badges(render_badges(game) if active and on_cards_on.get() else [])
         return 300
 
     def tick():
@@ -621,6 +736,7 @@ def run_overlay(demo=None):
         bar.after(delay, tick)
 
     show(False)
+    show_badges([])
     hover_tick()
     bar.after(50, tick)
     bar.mainloop()
