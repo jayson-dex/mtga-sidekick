@@ -21,7 +21,9 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 Point at a card name to see the card. If the list doesn't fit, scroll the mouse wheel over it.
 In a game, the upper list is what your opponent can do and the lower one is your deck. Each scrolls on its own. Drag the bar between them to give one more room.
 The overlay is attached to the left side of Arena's window. The buttons in its bar, from left to right:
-- **Settings:** text size, background opacity and detailed draw odds. Those add decimals, more card types and the chance of a land within 3 draws.
+- **Settings:** text size, background opacity, detailed draw odds and ignoring any-color mana.
+  Detailed odds add decimals, more card types and the chance of a land within 3 draws.
+  Ignoring any-color mana shortens the hand guesses: a Treasure or mana creature then only counts as the colors of your opponent's lands.
 - **Detach:** drag the bar to move the overlay, and its edges or corners to resize it. Click again to attach it.
 - **−** folds the overlay down to its bar, **+** expands it.
 

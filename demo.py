@@ -50,11 +50,12 @@ def abilities(db, grp):
 
 
 def activated(db, grp):
-    """(id, mana cost) of a permanent's activated abilities, without mana abilities."""
+    """(kind of action, id, mana cost) of a permanent's activated abilities."""
     for aid in abilities(db, grp):
         head, colon, effect = db.ability(aid)[0].partition(":")
-        if head.startswith("{o") and colon and "Add " not in effect and "this card" not in head:
-            yield aid, db.query("select OldSchoolManaText from Abilities where Id=?", (aid,))[0][0] or ""
+        if head.startswith("{o") and colon and "this card" not in head:
+            kind = "Activate_Mana" if "Add " in effect else "Activate"
+            yield kind, aid, db.query("select OldSchoolManaText from Abilities where Id=?", (aid,))[0][0] or ""
 
 
 def game(db, code, permanent=None):
@@ -126,8 +127,8 @@ def game(db, code, permanent=None):
             cardTypes=["CardType_Creature"] if CREATURE in card.types else [],
             uniqueAbilities=[{"grpId": a} for a in abilities(db, card.grp)],
         )
-        for ability, cost in activated(db, card.grp):
-            act(iid, "Activate", ability, mana_cost(cost))
+        for kind, ability, cost in activated(db, card.grp):
+            act(iid, kind, ability, mana_cost(cost))
     for _ in range(random.randint(1, 7)):
         add(hand, OPPONENT)
 
