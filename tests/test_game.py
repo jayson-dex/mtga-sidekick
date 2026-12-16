@@ -187,6 +187,22 @@ def test_opponents_mana_from_nonlands(opponent):
     assert mana(62, isTapped=True)[0] == 1
 
 
+def test_ignore_any_color_mana(game, opponent):
+    def guesses(ability=64, **state):
+        """With a Treasure, or another permanent that has this mana ability."""
+        treasure = {"cardTypes": ["CardType_Artifact"]}
+        opponent(pinger=treasure, extra=[(30, "Activate_Mana", ability, 0)], **state)
+        return [c.name for c, *_ in game.view(ignore_any=True)["maybe"]]
+
+    assert guesses(lands=1) == ["Bargain", "Bolt", "Cycler", "Stomp"]  # the Treasure still pays, but not for green
+    assert "Ambusher" in [c.name for c, *_ in game.view()["maybe"]]
+    assert len(game.view(ignore_any=True)["mana"][1]) == 5  # the open mana shown stays the same
+    assert guesses(lands=1, tapped=1) == ["Bolt"]  # a tapped Mountain still tells the color
+    assert "Bolt" in guesses(lands=0)  # no land to tell the colors: any color counts
+    opponent(lands=1, revealed=[102], pinger={"cardTypes": []}, extra=[(30, "Activate_Mana", 64, 0)])
+    assert "Ambusher (in hand)" in [t for t, _ in game.view(ignore_any=True)["sure"]]  # known cards are no guess
+
+
 def test_game_over(game, opponent):
     opponent()
     assert game.active()

@@ -4,9 +4,9 @@ import json
 import re
 from collections import Counter
 
-from sidekick.cards import covers, flash_grant, readable
+from sidekick.cards import LAND, covers, flash_grant, readable
 from sidekick.downloads import Bonus, Cube, Stats
-from sidekick.mana import COLOR_NAMES, action_cost, can_pay, cost_symbols, produced
+from sidekick.mana import COLOR_NAMES, COLORS, action_cost, can_pay, cost_symbols, produced
 
 HASTE = 9
 BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest"}
@@ -214,6 +214,17 @@ class Game:
             sources[f"pool{n}"] = [{color}] * m.get("count", 1)
         return sources
 
+    def without_any_color(self, units):
+        """The units, with those of any color cut down to the colors the opponent's other lands make, tapped or not."""
+        every, colors = set(COLORS), set()
+        for action, obj in self.opp_actions("ActionType_Activate_Mana"):
+            card = self.db.card(obj["grpId"])
+            if card and LAND in card.types:
+                for unit in produced(self.db.ability(action.get("abilityGrpId"))[0]):
+                    if not unit >= every:
+                        colors |= unit & every
+        return [(u - every) | colors if colors and u >= every else u for u in units]
+
     def flash_grants(self):
         """[(kinds of spells, discount)] the opponent's permanents let them cast at instant speed now"""
         cast = [c for c in map(self.db.card, self.cast) if c]
@@ -230,8 +241,9 @@ class Game:
                     out.append((grant[0], grant[2]))
         return out
 
-    def view(self):
-        """-> dict with mana (what each open mana can be), sure [(text, card)], maybe [(card, note, mana needed, symbols)]"""
+    def view(self, ignore_any=False):
+        """-> dict with mana (what each open mana can be), sure [(text, card)], maybe [(card, note, mana needed, symbols)]
+        ignore_any: for maybe, mana of any color only counts as the colors of the opponent's lands"""
         source = self.bonus if self.set_code else self.cube
         cards = source.cards if source else []
         if cards != self.in_pool:  # they arrive in the background
@@ -283,6 +295,7 @@ class Game:
             }
         )
 
+        guessed = self.without_any_color(units) if ignore_any else units
         hidden = len(hand) - len(known)
         maybe = []
         for c in map(now, self.pool.values()):
@@ -291,14 +304,14 @@ class Game:
             maybe += [
                 (c, readable(text, c.name), cost[0] + len(cost[1]), cost_symbols(cost))
                 for cost, text in c.hand
-                if self.fast(text) and can_pay(cost, units)
+                if self.fast(text) and can_pay(cost, guessed)
             ]
             if not c.instant:
                 continue
             note, generic = "", c.cost[0]
-            if not can_pay(c.cost, units):
+            if not can_pay(c.cost, guessed):
                 generic = max(0, generic - c.discount)
-                if not c.discount or not can_pay((generic, c.cost[1]), units):
+                if not c.discount or not can_pay((generic, c.cost[1]), guessed):
                     continue
                 note = "if discounted"
             maybe.append((c, note, generic + len(c.cost[1]), c.symbols))

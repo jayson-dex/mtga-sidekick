@@ -45,32 +45,34 @@ class Tail:
 
 
 def load_layout():
-    """-> (box, font size, split, opacity, detailed) as the user left them.
+    """-> (box, font size, split, opacity, detailed, ignore_any) as the user left them.
     box: (x, y, width, height), or None if attached to Arena. split: the upper list's share of the height.
-    opacity: of the background behind the lists, in percent. detailed: see render()."""
+    opacity: of the background behind the lists, in percent. detailed, ignore_any: see render()."""
     try:
         with open(os.path.join(downloads.DATA, "window.json"), encoding="utf-8") as f:
             saved = json.load(f)
         if isinstance(saved, list):  # [width, height, font], up to version 0.0.4
             _, _, font = saved
-            box, split, opacity, detailed = None, 0.5, MAX_OPACITY, False
+            box, split, opacity, detailed, ignore_any = None, 0.5, MAX_OPACITY, False, False
         else:
             box, font, split = saved["box"], saved["font"], saved.get("split", 0.5)
             opacity, detailed = saved.get("opacity", MAX_OPACITY), bool(saved.get("detailed", False))
+            ignore_any = bool(saved.get("ignore_any", False))
         font, split = max(MIN_FONT, min(int(font), MAX_FONT)), max(0.0, min(float(split), 1.0))
         opacity = max(0, min(int(opacity), MAX_OPACITY))
         if box is not None:
             x, y, width, height = map(int, box)
             box = x, y, max(MIN_WIDTH, width), max(MIN_HEIGHT, height)
     except (OSError, ValueError, TypeError, KeyError):
-        return None, 10, 0.5, MAX_OPACITY, False
-    return box, font, split, opacity, detailed
+        return None, 10, 0.5, MAX_OPACITY, False, False
+    return box, font, split, opacity, detailed, ignore_any
 
 
-def save_layout(box, font, split, opacity, detailed):
+def save_layout(box, font, split, opacity, detailed, ignore_any):
     os.makedirs(downloads.DATA, exist_ok=True)
     with open(os.path.join(downloads.DATA, "window.json"), "w", encoding="utf-8") as f:
-        json.dump({"box": box, "font": font, "split": split, "opacity": opacity, "detailed": detailed}, f)
+        layout = {"box": box, "font": font, "split": split, "opacity": opacity}
+        json.dump({**layout, "detailed": detailed, "ignore_any": ignore_any}, f)
 
 
 def upper_height(space, split):
@@ -176,7 +178,7 @@ def run_overlay(demo=None):
             return corner.x, corner.y, rect.right, rect.bottom
         return 0, 0, bar.winfo_screenwidth(), bar.winfo_screenheight()
 
-    box, size, split, opacity, detailed = load_layout()
+    box, size, split, opacity, detailed, ignore_any = load_layout()
     # A box on no monitor, like one that was unplugged, would leave the overlay out of reach.
     attached = not box or not user32.MonitorFromRect(
         ctypes.byref(wintypes.RECT(box[0], box[1], box[0] + box[2], box[1] + CORNER)), 0
@@ -211,21 +213,27 @@ def run_overlay(demo=None):
 
     size_slider = add_slider(0, "Text size", MIN_FONT, MAX_FONT, size)
     opacity_slider = add_slider(1, "Background opacity", 0, MAX_OPACITY, opacity)
-    detailed_on = tk.BooleanVar(bar, detailed)
-    tk.Checkbutton(
-        menu,
-        text="Detailed draw odds",
-        variable=detailed_on,
-        bg=EDGE_COLOR,
-        fg="white",
-        activebackground=EDGE_COLOR,
-        activeforeground="white",
-        selectcolor="#1A2130",
-        font=("Segoe UI", 9),
-        bd=0,
-        highlightthickness=0,
-        cursor="hand2",
-    ).grid(row=2, column=0, columnspan=2, sticky="w", padx=8, pady=12)
+
+    def add_checkbox(row, text, value):
+        checked = tk.BooleanVar(bar, value)
+        tk.Checkbutton(
+            menu,
+            text=text,
+            variable=checked,
+            bg=EDGE_COLOR,
+            fg="white",
+            activebackground=EDGE_COLOR,
+            activeforeground="white",
+            selectcolor="#1A2130",
+            font=("Segoe UI", 9),
+            bd=0,
+            highlightthickness=0,
+            cursor="hand2",
+        ).grid(row=row, column=0, columnspan=2, sticky="w", padx=8, pady=12)
+        return checked
+
+    detailed_on = add_checkbox(2, "Detailed draw odds", detailed)
+    ignore_any_on = add_checkbox(3, "Ignore any-color mana in hand guesses", ignore_any)
     menu_open = mouse_down = False
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
 
@@ -364,7 +372,8 @@ def run_overlay(demo=None):
     def release(e):
         try:
             saved_box = None if attached else box
-            save_layout(saved_box, size_slider.get(), split, opacity_slider.get(), detailed_on.get())
+            sliders = size_slider.get(), split, opacity_slider.get()
+            save_layout(saved_box, *sliders, detailed_on.get(), ignore_any_on.get())
         except OSError:
             log_error()
 
@@ -600,7 +609,7 @@ def run_overlay(demo=None):
         for line in tail.lines():
             for _ in game.feed(line):
                 pass
-        set_lists(*render(game, detailed_on.get()))
+        set_lists(*render(game, detailed_on.get(), ignore_any_on.get()))
         return 300
 
     def tick():

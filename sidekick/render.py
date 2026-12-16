@@ -77,9 +77,9 @@ def shorten(text):
     return text if len(text) < 90 else text[:87] + "..."
 
 
-def render(game, detailed=False):
+def render(game, detailed=False, ignore_any=False):
     """The overlay's lines as (text, Rating or Row, card or None). -> (upper list, lower list: your deck or empty)
-    detailed: show more about the chances of your next draws"""
+    detailed: show more about the chances of your next draws. ignore_any: see Game.view()"""
     if game.logs_off:
         return [
             ("Arena's detailed logs are off. In Arena: Options > Account >", None),
@@ -89,7 +89,7 @@ def render(game, detailed=False):
         return render_pack(game), []
     if not game.active():
         return [("Waiting for a draft pack or a game...", None)], []
-    v = game.view()
+    v = game.view(ignore_any)
     opponent = f"Opponent: {len(v['mana'])} open mana, {v['hand']} card{'s' * (v['hand'] != 1)} in hand"
     mana = sorted(map(unit_symbol, v["mana"]), key=lambda s: (COLORS + "C(*").index(s[0]))
     out = [(Row(opponent, symbols=mana), None)]
