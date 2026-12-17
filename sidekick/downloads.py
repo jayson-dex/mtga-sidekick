@@ -108,9 +108,9 @@ class Stats:
         self.rates, self.pairs, self.averages = data["rates"], data["pairs"], data["averages"]
 
     def rates_in(self, colors):
-        """-> ({card name: GIH WR in decks of two colors, like "WU"}, their average), or None without data for them.
+        """-> ({card name: GIH WR in decks of two colors, like "WU"}, their average), or None with too little data.
         Cards with too few games there are as far from the average as in all decks."""
-        if colors not in self.pairs:
+        if not self.pairs.get(colors):
             return None
         average = self.averages[colors]
         shift = average - self.averages["all"]

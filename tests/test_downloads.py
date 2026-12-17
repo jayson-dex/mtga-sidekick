@@ -88,9 +88,12 @@ def test_cube(lands):
 
 def test_rates_in_a_color_pair(lands):
     stats = Stats("Cube - New")
-    stats.use({"rates": {"A": 60, "B": 50}, "pairs": {"BG": {"A": 70}}, "averages": {"all": 55, "BG": 58}})
+    stats.use(
+        {"rates": {"A": 60, "B": 50}, "pairs": {"BG": {"A": 70}, "UR": {}}, "averages": {"all": 55, "BG": 58, "UR": 1}}
+    )
     assert stats.rates_in("BG") == ({"A": 70, "B": 53}, 58)  # B: too few games, 5 below the average as in all decks
-    assert stats.rates_in("WU") is None and stats.rates_in("") is None
+    assert stats.rates_in("UR") is None  # too few games for every card, so the average says little
+    assert stats.rates_in("WU") is None
 
 
 def test_rates_cached_by_older_versions_are_replaced(lands):

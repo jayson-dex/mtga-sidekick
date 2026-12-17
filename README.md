@@ -4,6 +4,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 
 - **Draft:** shows each card's win rate when drawn, in a list and on the cards in Arena. Win rates are calculated from
   [17Lands public game data](https://www.17lands.com/public_datasets) (CC BY 4.0).
+  Once your picks settle on two colors, they are the win rates in decks of these colors.
 - **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
   and every instant, flash card or discard/cycling effect of the set they could be holding.
   Cards that a permanent of theirs lets them cast as though they had flash are listed too.
@@ -78,6 +79,7 @@ Before committing, run `python -m ruff check --fix` and `python -m ruff format`.
 - 17Lands publishes game data about 3 weeks after a set's release. Until then there are no win rates.
 - In Premier Draft, the first pack may not show.
 - With the deck below the pack, win rates on the cards need a window of 16:9 or wider. If Arena changes its draft screen, they can be out of place.
+- Your colors are read from your picks in the log. If Arena restarts during a draft with other players, it starts over with the picks after that.
 - If a cube changed since 17Lands' last data, its new cards are missing from the hand guesses.
 - Convoke, free spells and mana filter lands are not counted, so an empty list is no guarantee.
 

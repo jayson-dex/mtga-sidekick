@@ -6,21 +6,30 @@ from math import comb
 from sidekick.cards import CREATURE, INSTANT, LAND, SORCERY
 from sidekick.mana import COLORS, unit_symbol
 
-Rating = namedtuple("Rating", "rate gain best")  # win rate, points above the set's average (both None if unknown)
+Rating = namedtuple("Rating", "rate gain best")  # win rate, points above the average (both None if unknown)
 Row = namedtuple("Row", "name lead note symbols", defaults=("", "", ()))  # lead: number in front of the name
 
 
 def rate_pack(game):
-    """-> ([(Rating, card)] in the order Arena shows the pack, the set's average). Unknown cards are (None, None)."""
+    """-> ([(Rating, card)] in the order Arena shows the pack, average, colors of the decks these are for or None for
+    all). Unknown cards are (None, None)."""
     rates = game.stats.rates if game.stats else {}
     average = sum(rates.values()) / len(rates) if rates else None
+    pair = game.pair()
+    in_pair = game.stats.rates_in(pair) if pair and rates else None
+    if in_pair:
+        rates, average = in_pair
     cards = [game.db.card(grp) for grp in game.pack[2]]
     found = [c and rates.get(c.name.split(" // ")[0]) for c in cards]
     best = max(filter(None, found), default=None)
-    return [
-        (Rating(rate, rate and rate - average, bool(rate) and rate == best), c) if c else (None, None)
-        for rate, c in zip(found, cards)
-    ], average
+    return (
+        [
+            (Rating(rate, rate and rate - average, bool(rate) and rate == best), c) if c else (None, None)
+            for rate, c in zip(found, cards)
+        ],
+        average,
+        pair if in_pair else None,
+    )
 
 
 def render_badges(game):
@@ -30,10 +39,11 @@ def render_badges(game):
 
 def render_pack(game):
     pack, pick, _ = game.pack
-    rows, average = rate_pack(game)
-    out = [(f"Pack {pack}, pick {pick}", None), ("Win rates when drawn: data from 17Lands", None)]
+    rows, average, pair = rate_pack(game)
+    kind = f"in {pair} decks" if pair else "when drawn"
+    out = [(f"Pack {pack}, pick {pick}", None), (f"Win rates {kind}: data from 17Lands", None)]
     if average:
-        out.append((f"Set average: {average:.1f}%", None))
+        out.append((f"{pair or 'Set'} average: {average:.1f}%", None))
     out.append(("", None))
     if game.stats and game.stats.note:
         out += [(game.stats.note, None), ("", None)]

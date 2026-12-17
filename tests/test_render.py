@@ -27,6 +27,20 @@ def test_draft_pack(game):
     assert render(game) == WAITING
 
 
+def test_draft_pack_in_your_colors(game, monkeypatch):
+    list(game.feed('Draft.Notify {"SelfPick":9,"SelfPack":1,"PackCards":"104,101,106,999"}'))
+    monkeypatch.setattr(game, "pair", lambda: "BR")
+    assert "when drawn" in render(game)[0][1][0] and "Set average" in render(game)[0][2][0]  # no data for the pair
+    game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 60}, 62)}.get
+    lines, _ = render(game)
+    assert "in BR decks" in lines[1][0] and lines[2][0] == "BR average: 62.0%"
+    assert [card.name for _, card in lines[4:]] == ["Bolt", "Giant", "Ogre"]
+    assert [rating for rating, _ in lines[4:]] == [(64, 2, True), (60, -2, False), (None, None, False)]
+    assert [r and r.rate for r in render_badges(game)] == [None, 64, 60, None]  # the same on the cards
+    game.stats.rates = {}  # still loading
+    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False)] * 3
+
+
 def test_badges_follow_the_draft_screen(game):
     def scene(old, new):
         list(game.feed(f'Client.SceneChange {{"fromSceneName":"{old}","toSceneName":"{new}","initiator":"User"}}'))
