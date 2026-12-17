@@ -186,8 +186,9 @@ def run_overlay(demo=None):
 
     from PIL import Image, ImageTk
 
+    from sidekick.controls import Slider, Switch
     from sidekick.pane import Pane
-    from sidekick.rows import DIM, GOLD, INK, PANEL, rating_color
+    from sidekick.rows import DIM, GOLD, INK, PANEL, TEXT, rating_color
     from sidekick.tray import start_tray
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
@@ -211,9 +212,12 @@ def run_overlay(demo=None):
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         w.attributes("-alpha", 1 if w in (preview, menu) else 0.97)
-    EDGE_COLOR = "#2E384C"
+    EDGE_COLOR, HOVER, FRAME = "#121824", "#2A3448", "#7A6840"
+    UI_FONT, UI_BOLD = ("Bahnschrift", 10), ("Bahnschrift", 10, "bold")
+    LINE = 1  # pixels: the frame around the overlay and the settings
     HOLE = "#010203"  # Windows doesn't draw this color and lets clicks on it through
-    bar.configure(bg=EDGE_COLOR)
+    for w, color in ((bar, EDGE_COLOR), (menu, PANEL)):
+        w.configure(bg=color, highlightthickness=LINE, highlightbackground=FRAME, highlightcolor=FRAME)
     bar.attributes("-transparentcolor", HOLE)
     badges.attributes("-transparentcolor", HOLE)
     badge_canvas = tk.Canvas(badges, bg=HOLE, highlightthickness=0)
@@ -224,9 +228,9 @@ def run_overlay(demo=None):
     hole = tk.Frame(bar, bg=HOLE)
     hole.pack(fill="both", expand=True)
     divider = tk.Frame(hole, bg=EDGE_COLOR, cursor="size_ns")  # only there with a lower list
-    heading = tk.Label(divider, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, pady=3, anchor="w")
+    heading = tk.Label(divider, bg=EDGE_COLOR, fg=TEXT, font=UI_FONT, padx=8, pady=4, anchor="w")
     heading.pack(side="left")
-    grip = tk.Label(divider, text="\ue76f", bg=EDGE_COLOR, fg="#C3CCDC", font=("Segoe MDL2 Assets", 9), padx=8)
+    grip = tk.Label(divider, text="\ue76f", bg=EDGE_COLOR, fg=DIM, font=("Segoe MDL2 Assets", 9), padx=8)
     grip.pack(side="right", padx=(0, CORNER))
 
     def arena_area():
@@ -244,80 +248,62 @@ def run_overlay(demo=None):
     )
     if attached:
         box = dock(*arena_area())
-    menu.configure(bg=EDGE_COLOR)
+    control = Font(bar, font=UI_FONT).metrics("linespace")  # their height; grows with Windows' display scaling
 
-    def add_slider(row, text, low, high, value):
-        tk.Label(menu, text=text, bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9)).grid(
-            row=row, column=0, sticky="w", padx=(12, 8), pady=12
-        )
-        slider = tk.Scale(
-            menu,
-            from_=low,
-            to=high,
-            orient="horizontal",
-            showvalue=False,
-            length=140,
-            width=12,
-            bg="#C3CCDC",
-            activebackground="white",
-            troughcolor="#1A2130",
-            bd=0,
-            sliderrelief="flat",
-            highlightthickness=0,
-            cursor="hand2",
-        )
-        slider.set(value)
-        slider.grid(row=row, column=1, padx=(0, 12))
+    def add_label(row, text):
+        label = tk.Label(menu, text=text, bg=PANEL, fg=TEXT, font=UI_FONT, bd=0)
+        label.grid(row=row, column=0, sticky="w", padx=(control, 2 * control), pady=control // 2)
+        return label
+
+    def add_slider(row, text, low, high, value, unit, command):
+        def change(value):
+            number.configure(text=f"{value}{unit}")
+            command(value)
+
+        add_label(row, text)
+        slider = Slider(menu, low, high, value, control, change)
+        slider.grid(row=row, column=1)
+        number = tk.Label(menu, text=f"{value}{unit}", bg=PANEL, fg=DIM, font=UI_FONT, width=4, anchor="e")
+        number.grid(row=row, column=2, padx=(0, control))
         return slider
 
-    size_slider = add_slider(0, "Text size", MIN_FONT, MAX_FONT, size)
-    opacity_slider = add_slider(1, "Background opacity", 0, MAX_OPACITY, opacity)
+    def add_switch(row, text, on):
+        label = add_label(row, text)
+        label.grid(columnspan=2)
+        switch = Switch(menu, on, control)
+        switch.grid(row=row, column=2, sticky="e", padx=(0, control))
+        label.configure(cursor="hand2")
+        label.bind("<Button-1>", switch.toggle)
+        return switch
 
-    def add_checkbox(row, text, value):
-        checked = tk.BooleanVar(bar, value)
-        tk.Checkbutton(
-            menu,
-            text=text,
-            variable=checked,
-            bg=EDGE_COLOR,
-            fg="white",
-            activebackground=EDGE_COLOR,
-            activeforeground="white",
-            selectcolor="#1A2130",
-            font=("Segoe UI", 9),
-            bd=0,
-            highlightthickness=0,
-            cursor="hand2",
-        ).grid(row=row, column=0, columnspan=2, sticky="w", padx=8, pady=12)
-        return checked
-
-    detailed_on = add_checkbox(2, "Detailed draw odds", detailed)
-    ignore_any_on = add_checkbox(3, "Ignore any-color mana in hand guesses", ignore_any)
-    on_cards_on = add_checkbox(4, "Win rates on cards in drafts", on_cards)
+    size_slider = add_slider(0, "Text size", MIN_FONT, MAX_FONT, size, "", lambda value: set_size(value))
+    opacity_slider = add_slider(1, "Background opacity", 0, MAX_OPACITY, opacity, "%", lambda value: set_opacity(value))
+    detailed_on = add_switch(2, "Detailed draw odds", detailed)
+    ignore_any_on = add_switch(3, "Ignore any-color mana in hand guesses", ignore_any)
+    on_cards_on = add_switch(4, "Win rates on cards in drafts", on_cards)
+    menu.configure(pady=control // 2)
     menu_open = mouse_down = False
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
 
     def name():
         return "What's new" if news else NAME
 
-    handle = tk.Label(title, text=name(), bg=EDGE_COLOR, fg="white", font=("Segoe UI", 9), padx=8, anchor="w")
+    handle = tk.Label(title, text=name(), bg=EDGE_COLOR, fg=TEXT, font=UI_FONT, padx=8, anchor="w")
 
     def add_button(command, hint):
         """hint: returns what a click does, shown in the title while the mouse is on the button."""
-        button = tk.Label(
-            title, bg=EDGE_COLOR, fg="white", font=("Segoe MDL2 Assets", 9), padx=8, pady=5, cursor="hand2"
-        )
+        button = tk.Label(title, bg=EDGE_COLOR, fg=DIM, font=("Segoe MDL2 Assets", 9), padx=8, pady=6, cursor="hand2")
 
         def click(e):
             command()
             handle.configure(text=hint())
 
         def enter(e):
-            button.configure(bg="#46546F")
+            button.configure(bg=HOVER, fg=TEXT)
             handle.configure(text=hint())
 
         def leave(e):
-            button.configure(bg=EDGE_COLOR)
+            button.configure(bg=EDGE_COLOR, fg=DIM)
             handle.configure(text=name())
 
         button.bind("<Button-1>", click)
@@ -339,7 +325,7 @@ def run_overlay(demo=None):
         text="Update ready - click to restart",
         bg="#1b5e20",
         fg="white",
-        font=("Segoe UI", 9, "bold"),
+        font=UI_BOLD,
         padx=8,
         cursor="hand2",
     )  # packed once there is an update
@@ -348,7 +334,7 @@ def run_overlay(demo=None):
         text="Close",
         bg=GOLD,
         fg=INK,
-        font=("Segoe UI", 9, "bold"),
+        font=UI_BOLD,
         padx=12,
         cursor="hand2",
     )
@@ -361,7 +347,7 @@ def run_overlay(demo=None):
     buttons = fold_button, attach_button, settings_button, notice, news_button
 
     def edge():
-        return 0 if attached else EDGE  # only a detached overlay can be resized
+        return LINE if attached else EDGE  # only a detached overlay can be resized
 
     def set_lists(upper_lines, lower_lines):
         """lower_lines: the first is the heading on the divider; without any, the upper list gets all the room."""
@@ -383,30 +369,33 @@ def run_overlay(demo=None):
     def set_opacity(value):
         back.attributes("-alpha", int(value) / 100)
 
+    def top():
+        """Where the title ends."""
+        return LINE + title.winfo_reqheight()
+
     def room():
         """Pixels below the title for the lists and the divider."""
-        return box[3] - title.winfo_reqheight() - edge()
+        return box[3] - top() - edge()
 
     def space():
         return room() - divider.winfo_reqheight()
 
     def place():
         x, y, width, height = box
-        top = title.winfo_reqheight()
         fold_button.configure(text=PLUS if folded else MINUS)
         attach_button.configure(text=DETACH if attached else ATTACH)
-        hole.pack_configure(padx=edge(), pady=(0, edge()))
-        bar.geometry(f"{width}x{top if folded else height}+{x}+{y}")
+        hole.pack_configure(padx=edge() - LINE, pady=(0, edge() - LINE))
+        bar.geometry(f"{width}x{top() + LINE if folded else height}+{x}+{y}")
         left, inner = x + edge(), width - 2 * edge()
-        back.geometry(f"{inner}x{room()}+{left}+{y + top}")
+        back.geometry(f"{inner}x{room()}+{left}+{y + top()}")
         if lower.lines:
             first = upper_height(space(), split)
             divider.place(x=0, y=first, relwidth=1)
-            upper.place(left, y + top, inner, first)
+            upper.place(left, y + top(), inner, first)
             lower.place(left, y + height - edge() - space() + first, inner, space() - first)
         else:
             divider.place_forget()
-            upper.place(left, y + top, inner, room())
+            upper.place(left, y + top(), inner, room())
 
     def side(e):
         if attached or folded or e.widget in buttons:
@@ -456,9 +445,7 @@ def run_overlay(demo=None):
         w.bind("<ButtonRelease-1>", release)
     bar.bind("<MouseWheel>", lambda e: (lower if e.widget in (divider, heading, grip) else upper).scroll(-e.delta // 2))
     set_size(size)
-    size_slider.configure(command=set_size)
     set_opacity(opacity)
-    opacity_slider.configure(command=set_opacity)
     notice.bind("<Button-1>", lambda e: restart())
     news_button.bind("<Button-1>", lambda e: close_news())
     bar.update_idletasks()
@@ -552,7 +539,7 @@ def run_overlay(demo=None):
         menu_open = on
         if on:
             x = on_screen(settings_button).right - menu.winfo_reqwidth()
-            menu.geometry(f"+{max(box[0], x)}+{box[1] + title.winfo_height()}")
+            menu.geometry(f"+{max(box[0], x)}+{box[1] + top()}")
             menu.update_idletasks()
         show_on_top(menu_hwnd, on)
 
