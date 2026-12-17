@@ -268,44 +268,69 @@ def newer(tag, version):
 
 
 class Updater:
-    """Looks for a newer GitHub release every hour and downloads its installer."""
+    """Looks for a newer GitHub release every hour. Downloads its installer only when asked to."""
 
     def __init__(self):
+        self.release = None  # GitHub's description of the newer release, once there is one
         self.setup = None  # path of the installer, once it is ready to run
+        self.busy = self.failed = False
         if VERSION:
             threading.Thread(target=self.watch, daemon=True).start()
 
     def watch(self):
-        while not self.setup:
+        while True:
             try:
-                self.setup = self.download()
+                self.check()
             except Exception:  # a background thread has no one else to report to
                 log_error()
-            if not self.setup:
-                time.sleep(3600)
+            time.sleep(3600)
+
+    def check(self):
+        with self.open(RELEASES, 15) as reply:
+            release = json.load(reply)
+        if newer(release["tag_name"], VERSION):
+            self.release = release
+
+    def open(self, url, timeout):
+        request = urllib.request.Request(url, headers={"User-Agent": "mtga-sidekick"})
+        return urllib.request.urlopen(request, timeout=timeout)
+
+    def start(self):
+        """Download the installer in the background."""
+        if not self.busy:
+            self.busy, self.failed = True, False
+            threading.Thread(target=self.download, daemon=True).start()
 
     def download(self):
-        """-> path of the installer, or None if this is the latest version"""
-        headers = {"User-Agent": "mtga-sidekick"}
-        with urllib.request.urlopen(urllib.request.Request(RELEASES, headers=headers), timeout=15) as reply:
-            release = json.load(reply)
-        if not newer(release["tag_name"], VERSION):
+        try:
+            asset = next(a for a in self.release["assets"] if a["name"] == "MTGA-Sidekick-Setup.exe")
+            with self.open(asset["browser_download_url"], 60) as reply:
+                data = reply.read()
+            path = os.path.join(DATA, asset["name"])
+            os.makedirs(DATA, exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+            self.setup = path
+        except Exception:  # a background thread has no one else to report to
+            self.failed = True
+            log_error()
+        finally:
+            self.busy = False
+
+    def button(self):
+        """-> text of the update button, or None without an update"""
+        if not self.release:
             return None
-        asset = next(a for a in release["assets"] if a["name"] == "MTGA-Sidekick-Setup.exe")
-        with urllib.request.urlopen(
-            urllib.request.Request(asset["browser_download_url"], headers=headers), timeout=60
-        ) as reply:
-            data = reply.read()
-        path = os.path.join(DATA, asset["name"])
-        os.makedirs(DATA, exist_ok=True)
-        with open(path + ".part", "wb") as f:
-            f.write(data)
-        os.replace(path + ".part", path)
-        return path
+        if self.busy:
+            return "Downloading..."
+        if self.failed:
+            return "Update failed - click to try again"
+        return f"Update to {self.release['tag_name'].lstrip('v')}"
 
     def install(self):
         """Starts the installer, which starts the new overlay when done. The caller must exit."""
-        setup, self.setup = self.setup, None  # if it can't start, try again on the next launch
+        setup, self.setup = self.setup, None  # if it can't start, the button downloads it again
         # Without the reset, the new overlay would take itself for a child process of this one.
         subprocess.Popen(
             [setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
