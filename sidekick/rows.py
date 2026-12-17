@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw, ImageTk
 
 from sidekick.changelog import News
-from sidekick.render import Rating
+from sidekick.render import Rating, rating_text
 
 PANEL, TEXT, DIM, GOLD = "#1C2331", "#EDE6D6", "#8C93A3", "#D9B45B"
 INK = "#1C2330"  # letters on mana symbols; not PANEL, which Windows doesn't draw
@@ -41,10 +41,11 @@ def rating_color(rating):
 
 
 def draw_rating(canvas, rating, right, height, font, color):
-    """Win rate and its bar from the set's average. -> where the space left of them ends"""
+    """Win rates and the bar from the average. -> where the space left of them ends"""
     line = font.metrics("linespace")
     middle, gap = height // 2, line // 2
-    if right > 18 * line:  # otherwise the name needs the room
+    brackets = font.measure(" (00.0)") if rating.pair is not None else 0  # also without any, to line up the rates
+    if right - brackets > 18 * line:  # otherwise the name needs the room
         half = 2 * line
         center = right - half
         if rating.gain is not None:
@@ -55,10 +56,10 @@ def draw_rating(canvas, rating, right, height, font, color):
             )
         canvas.create_line(center, 3, center, height - 3, fill=DIM)
         right = center - half - gap
-    canvas.create_text(
-        right, middle, anchor="e", font=font, fill=color, text=f"{rating.rate:.1f}" if rating.rate else "–"
-    )
-    return right - font.measure("00.0") - gap
+    if not rating.pair:
+        right -= brackets
+    canvas.create_text(right, middle, anchor="e", font=font, fill=color, text=rating_text(rating))
+    return right - font.measure("00.0") - (brackets if rating.pair else 0) - gap
 
 
 def draw_news(canvas, news, font):

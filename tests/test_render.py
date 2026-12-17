@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sidekick.render import Row, detailed_odds, render, render_badges
+from sidekick.render import Row, detailed_odds, rating_text, render, render_badges
 
 WAITING = [("Waiting for a draft pack or a game...", None)], []
 
@@ -18,11 +18,11 @@ def test_draft_pack(game):
     # Best win rate first, cards without one last
     assert [card.name for _, card in lines[4:]] == ["Giant", "Bolt", "Ogre"]
     giant, bolt, ogre = [rating for rating, _ in lines[4:]]
-    assert giant == (61.5, pytest.approx(0.73), True)
-    assert bolt == (60.04, pytest.approx(-0.73), False)
-    assert ogre == (None, None, False)
+    assert giant == (61.5, pytest.approx(0.73), True, None)
+    assert bolt == (60.04, pytest.approx(-0.73), False, None)
+    assert ogre == (None, None, False, None)
     game.stats.rates = {}  # still loading
-    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False)] * 3
+    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False, None)] * 3
     list(game.feed("[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}"))
     assert render(game) == WAITING
 
@@ -30,15 +30,19 @@ def test_draft_pack(game):
 def test_draft_pack_in_your_colors(game, monkeypatch):
     list(game.feed('Draft.Notify {"SelfPick":9,"SelfPack":1,"PackCards":"104,101,106,999"}'))
     monkeypatch.setattr(game, "pair", lambda: "BR")
-    assert "when drawn" in render(game)[0][1][0] and "Set average" in render(game)[0][2][0]  # no data for the pair
-    game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 60}, 62)}.get
+    lines, _ = render(game)  # no data for the pair
+    assert "BR" not in lines[1][0] + lines[2][0] and lines[4][0].pair is None
+    game.stats.pairs = {"BR": {"Bolt": 64}}  # too little data on Giant, so it is rated by an estimate
+    game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 63}, 63.5)}.get
     lines, _ = render(game)
-    assert "in BR decks" in lines[1][0] and lines[2][0] == "BR average: 62.0%"
+    assert "in BR decks" in lines[1][0] and lines[2][0] == "Set average: 60.8% (in BR decks: 63.5%)"
     assert [card.name for _, card in lines[4:]] == ["Bolt", "Giant", "Ogre"]
-    assert [rating for rating, _ in lines[4:]] == [(64, 2, True), (60, -2, False), (None, None, False)]
-    assert [r and r.rate for r in render_badges(game)] == [None, 64, 60, None]  # the same on the cards
+    bolt, giant, ogre = [rating for rating, _ in lines[4:]]
+    assert bolt == (60.04, 0.5, True, 64) and giant == (61.5, -0.5, False, 0) and ogre == (None, None, False, 0)
+    assert [rating_text(r) for r in (bolt, giant, ogre)] == ["60.0 (64.0)", "61.5", "–"]
+    assert render_badges(game) == [ogre, bolt, giant, None]  # the same on the cards
     game.stats.rates = {}  # still loading
-    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False)] * 3
+    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False, None)] * 3
 
 
 def test_badges_follow_the_draft_screen(game):

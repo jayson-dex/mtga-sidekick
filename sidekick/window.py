@@ -17,7 +17,7 @@ from sidekick.cards import CardDB
 from sidekick.changelog import mark_seen, whats_new
 from sidekick.downloads import Images, Updater, log_error
 from sidekick.game import Game
-from sidekick.render import render, render_badges
+from sidekick.render import rating_text, render, render_badges
 
 LOG = os.path.expandvars(r"%USERPROFILE%\AppData\LocalLow\Wizards Of The Coast\MTGA\Player.log")
 EDGE, CORNER = 6, 16  # pixels: how thick the edges are, and how far a corner reaches along them
@@ -501,9 +501,11 @@ def run_overlay(demo=None):
         x, y, width, height = new[1]
         badges.geometry(f"{width}x{height}+{x}+{y}")  # after showing it: tkinter doesn't move hidden windows
         badge_font.configure(size=-max(10, height // 70))  # negative: pixels, so it grows with Arena's cards
-        half_x, half_y = badge_font.measure("00.0") * 3 // 4, badge_font.metrics("linespace") // 2
+        edge, half_y = badge_font.measure("00.0") // 4, badge_font.metrics("linespace") // 2
         for n, ((x, y), rating) in enumerate(zip(card_slots(width, height, len(ratings), new[2]), ratings)):
             if rating and rating.rate:
+                text = rating_text(rating)
+                half_x = badge_font.measure(text) // 2 + edge
                 badge_canvas.create_rectangle(
                     x - half_x,
                     y - half_y,
@@ -513,9 +515,7 @@ def run_overlay(demo=None):
                     outline=GOLD if rating.best else DIM,
                     tags=f"card{n}",
                 )
-                badge_canvas.create_text(
-                    x, y, font=badge_font, fill=rating_color(rating), text=f"{rating.rate:.1f}", tags=f"card{n}"
-                )
+                badge_canvas.create_text(x, y, font=badge_font, fill=rating_color(rating), text=text, tags=f"card{n}")
 
     def uncover_zoom():
         """Leave only the label of the card under the mouse: Arena shows that card enlarged, over some of the others."""

@@ -131,11 +131,17 @@ class Game:
 
     def pair(self):
         """The two colors you are drafting, like "WU", or None while that is open. Colorless picks don't count."""
-        cards = [self.db.card(grp) for grps in self.picks.values() for grp in grps]
-        colors = [c.colors for c in cards if c and c.colors]
-        fits = {a + b: sum(c <= {a, b} for c in colors) for a, b in combinations(COLORS, 2)}
-        best, second = sorted(fits, key=fits.get, reverse=True)[:2]
-        return best if fits[best] >= PAIR_PICKS and fits[best] - fits[second] >= PAIR_LEAD else None
+        fits, pair = {a + b: 0 for a, b in combinations(COLORS, 2)}, None
+        for card in (self.db.card(grp) for grps in self.picks.values() for grp in grps):
+            if card and card.colors:
+                for colors in fits:
+                    fits[colors] += card.colors <= set(colors)
+            best, second = sorted(fits, key=fits.get, reverse=True)[:2]
+            if fits[best] >= PAIR_PICKS and fits[best] - fits[second] >= PAIR_LEAD:
+                pair = best
+            elif pair != best or fits[best] == fits[second]:
+                pair = None  # not as soon as the lead is below PAIR_LEAD, or the rates would change back and forth
+        return pair
 
     def find_cube(self, grps):
         names = {c.name for c in map(self.db.card, grps) if c and c.name not in BASICS}

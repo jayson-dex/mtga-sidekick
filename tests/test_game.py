@@ -67,8 +67,13 @@ def test_pair(game, monkeypatch):
     assert pair(W, W, W, U, U, U) == "WU"
     assert pair(W, W, W, U, U, W | U) == "WU"
     assert pair(*[W] * 8) is None  # one color fits four pairs
-    assert pair(*[W] * 4, *[U] * 3, *[B] * 2) is None  # close
+    assert pair(*[W] * 4, *[B] * 2, *[U] * 3) is None  # close
     assert pair(*[W] * 4, *[U] * 3, B, G) == "WU"
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 2) == "WU"  # stays with a smaller lead
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 3) is None  # until another pair fits as many
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 4) is None
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 5) is None  # WB leads, but UB is close
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 5, W) == "WB"
     assert pair(*[W] * 3, *[U] * 2, set(), None) is None  # colorless or unknown
 
 

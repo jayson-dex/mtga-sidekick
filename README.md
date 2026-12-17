@@ -4,7 +4,8 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
 
 - **Draft:** shows each card's win rate when drawn, in a list and on the cards in Arena. Win rates are calculated from
   [17Lands public game data](https://www.17lands.com/public_datasets) (CC BY 4.0).
-  Once your picks settle on two colors, they are the win rates in decks of these colors.
+  Once your picks settle on two colors, the number in brackets is the win rate in decks of these colors.
+  The order, the bars and the gold card follow it. Cards without brackets have too little data there and are estimated.
 - **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
   and every instant, flash card or discard/cycling effect of the set they could be holding.
   Cards that a permanent of theirs lets them cast as though they had flash are listed too.
