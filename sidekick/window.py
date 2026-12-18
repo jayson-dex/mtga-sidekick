@@ -319,7 +319,7 @@ def run_overlay(demo=None):
     attach_button = add_button(lambda: attach(), lambda: "Detach" if attached else "Attach to the left side")
     settings_button = add_button(lambda: show_menu(not menu_open), lambda: "Settings")
     settings_button.configure(text=SETTINGS)
-    update_dot = tk.Frame(title, bg="#6DB07A", width="4p", height="4p")  # a sibling: the button paints over its children
+    update_dot = tk.Frame(title, bg="#6DB07A", width="4p", height="4p")  # not a child: hover paints over those
     update_dot.bindtags(settings_button.bindtags())  # the mouse on it counts as on the button
     fold_button.pack(side="right", fill="y", padx=(0, CORNER))  # leaves the corner free to grab
     attach_button.pack(side="right", fill="y")
