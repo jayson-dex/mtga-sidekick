@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 
 from sidekick.cards import Card
-from sidekick.game import Game, parse_deck, parse_pack, parse_picks, parse_sealed
+from sidekick.game import Game, parse_deck, parse_pack, parse_picks, parse_pool
 from sidekick.render import render_deck
 
 PING = "Pinger (battlefield): {T}: Pinger deals 1 damage to any target."
@@ -311,21 +311,25 @@ def courses(*courses):
     return json.dumps({"Courses": [{"CardPool": [], **c} for c in courses]})
 
 
-def test_parse_sealed():
+def test_parse_pool():
     sealed = {"InternalEventName": "Sealed_TST_20260101", "CurrentModule": "DeckSelect", "CardPool": [101, 104]}
     draft = {"InternalEventName": "QuickDraft_TST_20260101", "CurrentModule": "CreateMatch", "CardPool": [106]}
-    assert parse_sealed(courses({"InternalEventName": "Ladder"}, draft, sealed)) == [101, 104]
-    assert parse_sealed(courses(draft)) is None  # picks come from the draft itself
-    assert parse_sealed(courses({**sealed, "CurrentModule": "Complete"})) is None
-    assert parse_sealed(json.dumps({"Course": sealed})) == [101, 104]  # one event, as when you join it
-    assert parse_sealed('"CardPool":[ "Sealed" not json') is None
+    assert parse_pool(courses({"InternalEventName": "Ladder"}, sealed, draft)) == [106]
+    assert parse_pool(courses({"InternalEventName": "Ladder"}, sealed)) == [101, 104]
+    assert parse_pool(courses({"InternalEventName": "Ladder"})) is None  # constructed: no pool
+    assert parse_pool(courses({**sealed, "CurrentModule": "Complete"})) is None
+    assert parse_pool(json.dumps({"Course": sealed})) == [101, 104]  # one event, as when you join it
+    assert parse_pool('"CardPool":[1 not json') is None
 
 
-def test_sealed_pool(game):
+def test_pool_from_the_events(game):
     sealed = {"InternalEventName": "Sealed_TST_20260101", "CurrentModule": "DeckSelect", "CardPool": [101, 104, 106]}
     game.chosen = "BR"
     list(game.feed(courses(sealed)))
     assert game.picks == {(0, 0): [101, 104, 106]} and game.stats.set_code == "TST" and game.chosen is None
     game.chosen = "BR"
-    list(game.feed(courses(sealed)))  # listed again: keeps the pair you chose
+    list(game.feed(courses({**sealed, "CardPool": [106, 101, 104]})))  # the same cards again: keeps your pair
     assert game.chosen == "BR"
+    game.drafting = True
+    list(game.feed(courses({**sealed, "CardPool": [101]})))  # during a draft its own picks count
+    assert game.picks == {(0, 0): [101, 104, 106]}

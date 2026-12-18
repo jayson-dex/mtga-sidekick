@@ -56,7 +56,7 @@ def render_badges(game):
 
 
 def render_pack(game, grps=None):
-    """grps: card ids of your picks or sealed pool to list instead of the pack, for the deck builder."""
+    """grps: card ids of your picks or pool to list instead of the pack, for the deck builder."""
     rows, average, pair, in_pair = rate_pack(game, grps)
     code = game.stats and game.stats.set_code
     heading = f"Your cards ({len(grps)})" if grps is not None else "Pack {}, pick {}".format(*game.pack[:2])
@@ -145,7 +145,7 @@ def render(game, detailed=False, ignore_any=False):
     if game.pack:
         return render_pack(game), render_decks(game)
     picks = [grp for grps in game.picks.values() for grp in grps]
-    if picks and not game.active():  # building a deck, or between games of a draft
+    if picks and game.scene == "DeckBuilder" and not game.active():
         return render_pack(game, picks), render_decks(game)
     if not game.active():
         return [("Waiting for a draft pack or a game...", None)], []
