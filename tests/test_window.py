@@ -1,7 +1,7 @@
 import pytest
 
 from sidekick import downloads, window
-from sidekick.window import (
+from sidekick.layout import (
     DOCK_WIDTH,
     card_slots,
     card_under,
@@ -9,11 +9,11 @@ from sidekick.window import (
     dock,
     drag,
     grabbed,
-    import_unlocked,
     load_layout,
     save_layout,
     upper_height,
 )
+from sidekick.window import import_unlocked
 
 DEFAULT = (None, 10, 0.5, 97, False, False, True)
 

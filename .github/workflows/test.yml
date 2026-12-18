@@ -1,5 +1,6 @@
 # Runs the tests and checks the code style on every pull request and on every push or merge to main.
 # Pull requests also need a changelog file.
+# Pushes and merges to main also build the installer and start the built program.
 name: Tests
 on:
   pull_request:
@@ -17,6 +18,26 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest
+  build:
+    # Only after a merge, to catch a broken installer before release.yml needs it
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - run: choco install innosetup -y --no-progress
+      - run: ./build.bat
+        shell: bash
+      - name: Start the built program
+        shell: pwsh
+        run: |
+          $p = Start-Process "dist\MTGA Sidekick\MTGA Sidekick.exe" -ArgumentList "--demo" -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { Write-Error "Exited after start with code $($p.ExitCode)"; exit 1 }
+          Stop-Process -Id $p.Id
   style:
     runs-on: ubuntu-latest
     steps:
