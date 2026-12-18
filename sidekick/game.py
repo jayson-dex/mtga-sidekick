@@ -15,6 +15,7 @@ CONSTRUCTED = 60  # cards; Limited decks are smaller
 # When a draft has settled on two colors: picks that fit them, and how many more than fit any other pair. In random
 # samples of 10 cards from the final pools in 17Lands' data, that was the deck's pair 92% of the time.
 PAIR_PICKS, PAIR_LEAD = 6, 2
+PAIRS = [a + b for a, b in combinations(COLORS, 2)]  # "WU", "WB", ...: 17Lands' order of colors
 SEEN_ZONES = {f"ZoneType_{z}" for z in ("Hand", "Battlefield", "Graveyard", "Exile", "Stack")}
 SORCERY_SPEED = re.compile(
     r"as a sorcery|^(Station|Equip|Reconfigure|Saddle|Level up|Unearth|Embalm|Eternalize|Encore|Scavenge|Outlast)\b",
@@ -70,6 +71,7 @@ class Game:
         self.pack = None  # draft pack waiting for a pick, its cards in the order Arena shows them
         self.drafting = False  # is the draft on the screen?
         self.draft, self.picks = None, {}  # see parse_picks()
+        self.chosen = None  # the pair the user picked for this draft, like "UR", instead of guess_pair()
         self.deck = []
         self.stats = None
         self.logs_off = False
@@ -87,6 +89,8 @@ class Game:
         picked = parse_picks(line)
         if picked:
             draft, picks = picked
+            if draft and draft != self.draft:
+                self.chosen = None
             # A pick can be logged twice, if Arena sends it again.
             self.draft, self.picks = draft, {**self.picks, **picks} if draft and draft == self.draft else picks
         if "DETAILED LOGS:" in line:
@@ -96,6 +100,8 @@ class Game:
             self.drafting = "Draft" in scenes[2]
         if offered:
             draft = re.search(r'"draftId": ?"([^"]+)"', line)
+            if draft and draft[1] != self.draft or offered[:2] == (1, 1):  # a new draft; its first pack may not show
+                self.chosen = None
             if draft and draft[1] != self.draft:
                 self.draft, self.picks = draft[1], {}
             self.pack, self.drafting = (*offered[:2], self.db.as_displayed(offered[2])), True
@@ -130,8 +136,12 @@ class Game:
                 yield m["gameStateMessage"]
 
     def pair(self):
+        """The two colors to rate a draft by, like "WU": the ones the user picked, else guess_pair()."""
+        return self.chosen or self.guess_pair()
+
+    def guess_pair(self):
         """The two colors you are drafting, like "WU", or None while that is open. Colorless picks don't count."""
-        fits, pair = {a + b: 0 for a, b in combinations(COLORS, 2)}, None
+        fits, pair = dict.fromkeys(PAIRS, 0), None
         for card in (self.db.card(grp) for grps in self.picks.values() for grp in grps):
             if card and card.colors:
                 for colors in fits:

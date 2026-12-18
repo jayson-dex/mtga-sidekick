@@ -9,6 +9,7 @@ from sidekick.mana import COLORS, unit_symbol
 # rate: win rate; gain: points above the average, in decks of your colors once there is a pair; both None if unknown
 # pair: win rate in decks of your colors, 0 if they have too little data on the card, None while there is no pair
 Rating = namedtuple("Rating", "rate gain best pair", defaults=(None,))
+SOURCE = "data from 17Lands"  # ends the draft list's heading, which the overlay finds by it
 Row = namedtuple("Row", "name lead note symbols", defaults=("", "", ()))  # lead: number in front of the name
 
 
@@ -50,8 +51,11 @@ def render_badges(game):
 def render_pack(game):
     pack, pick, _ = game.pack
     rows, average, pair, in_pair = rate_pack(game)
-    kind = f"When drawn (in {pair} decks)" if pair else "Win rates when drawn"
-    out = [(f"Pack {pack}, pick {pick}", None), (f"{kind}: data from 17Lands", None)]
+    if pair:
+        kind = f"When drawn (in {pair} decks{', your choice' if game.chosen else ''})"
+    else:
+        kind = f"Win rates when drawn{f' (no data on {game.chosen} decks)' if game.chosen else ''}"
+    out = [(f"Pack {pack}, pick {pick}", None), (f"{kind}: {SOURCE} ▾", None)]  # a click on it picks a pair
     if average:
         out.append((f"Set average: {average:.1f}%" + (f" (in {pair} decks: {in_pair:.1f}%)" if pair else ""), None))
     out.append(("", None))

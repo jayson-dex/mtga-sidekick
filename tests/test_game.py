@@ -75,6 +75,28 @@ def test_pair(game, monkeypatch):
     assert pair(*[W] * 4, *[U] * 3, *[B] * 5) is None  # WB leads, but UB is close
     assert pair(*[W] * 4, *[U] * 3, *[B] * 5, W) == "WB"
     assert pair(*[W] * 3, *[U] * 2, set(), None) is None  # colorless or unknown
+    game.chosen = "UB"  # by the user
+    assert pair() == pair(*[W] * 4, *[U] * 3, *[B] * 5, W) == "UB"
+    assert game.guess_pair() == "WB"
+
+
+def test_chosen_pair_lasts_one_draft(game):
+    def offer(pack, pick, draft=""):
+        draft = f'"draftId":"{draft}",' if draft else ""
+        list(game.feed(f'Draft.Notify {{{draft}"SelfPick":{pick},"SelfPack":{pack},"PackCards":"101"}}'))
+        return game.chosen
+
+    offer(1, 2, "x")
+    game.chosen = "UB"
+    list(game.feed(made(2, 101)))
+    assert offer(1, 3, "x") == offer(2, 1, "x") == "UB"
+    assert offer(1, 2, "y") is None  # a new draft
+    game.chosen = "UB"
+    list(game.feed(made(3, 101, draft="z")))  # its first pack didn't show
+    assert game.chosen is None
+    game.chosen = "UB"
+    assert offer(2, 5) == "UB"  # bot drafts have no id
+    assert offer(1, 1) is None
 
 
 def test_parse_deck():

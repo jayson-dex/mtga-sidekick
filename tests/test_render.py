@@ -45,6 +45,18 @@ def test_draft_pack_in_your_colors(game, monkeypatch):
     assert [rating for rating, card in render(game)[0] if card] == [(None, None, False, None)] * 3
 
 
+def test_draft_pack_in_colors_you_chose(game):
+    list(game.feed('Draft.Notify {"SelfPick":1,"SelfPack":1,"PackCards":"104,101,106,999"}'))
+    assert render(game)[0][1][0] == "Win rates when drawn: data from 17Lands \u25be"  # the arrow: a click picks a pair
+    game.chosen = "BR"
+    assert render(game)[0][1][0] == "Win rates when drawn (no data on BR decks): data from 17Lands \u25be"
+    game.stats.pairs = {"BR": {"Bolt": 64}}
+    game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 63}, 63.5)}.get
+    lines, _ = render(game)
+    assert lines[1][0] == "When drawn (in BR decks, your choice): data from 17Lands \u25be"
+    assert [rating.pair for rating, card in lines[4:]] == [64, 0, 0]
+
+
 def test_badges_follow_the_draft_screen(game):
     def scene(old, new):
         list(game.feed(f'Client.SceneChange {{"fromSceneName":"{old}","toSceneName":"{new}","initiator":"User"}}'))
