@@ -319,7 +319,7 @@ def run_overlay(demo=None):
     attach_button = add_button(lambda: attach(), lambda: "Detach" if attached else "Attach to the left side")
     settings_button = add_button(lambda: show_menu(not menu_open), lambda: "Settings")
     settings_button.configure(text=SETTINGS)
-    update_dot = tk.Frame(settings_button, bg="#6DB07A", width="4p", height="4p")  # placed once there is an update
+    update_dot = tk.Frame(title, bg="#6DB07A", width="4p", height="4p")  # a sibling: the button paints over its children
     update_dot.bindtags(settings_button.bindtags())  # the mouse on it counts as on the button
     fold_button.pack(side="right", fill="y", padx=(0, CORNER))  # leaves the corner free to grab
     attach_button.pack(side="right", fill="y")
@@ -682,7 +682,7 @@ def run_overlay(demo=None):
         text = updater.button()
         if text and not update_button.winfo_manager():
             update_button.grid(row=5, column=0, columnspan=3, sticky="ew", padx=control, pady=control // 2)
-            update_dot.place(relx=1, rely=0, x=-3, y=3, anchor="ne")
+            update_dot.place(in_=settings_button, relx=1, rely=0, x=-3, y=3, anchor="ne")
         if text:
             update_button.configure(text=text)
 
