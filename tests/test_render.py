@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sidekick.render import Row, detailed_odds, rating_text, render, render_badges
+from sidekick.render import Average, Row, detailed_odds, rating_text, render, render_badges
 
 WAITING = [("Waiting for a draft pack or a game...", None)], []
 
@@ -13,8 +13,9 @@ def test_draft_pack(game):
     assert game.stats.set_code == "TST"
     lines, deck = render(game)
     assert not deck
-    assert lines[0][0] == "Pack 1, pick 2"
-    assert "average: 60.8%" in lines[2][0]
+    assert lines[0][0] == Row("Pack 1, pick 2", note="TST")
+    assert lines[1][0] == Average(pytest.approx(60.77), None, None, False)
+    assert lines[2][0] == "Win rates when drawn, by 17Lands"
     # Best win rate first, cards without one last
     assert [card.name for _, card in lines[4:]] == ["Giant", "Bolt", "Ogre"]
     giant, bolt, ogre = [rating for rating, _ in lines[4:]]
@@ -31,11 +32,11 @@ def test_draft_pack_in_your_colors(game, monkeypatch):
     list(game.feed('Draft.Notify {"SelfPick":9,"SelfPack":1,"PackCards":"104,101,106,999"}'))
     monkeypatch.setattr(game, "pair", lambda: "BR")
     lines, _ = render(game)  # no data for the pair
-    assert "BR" not in lines[1][0] + lines[2][0] and lines[4][0].pair is None
+    assert lines[1][0].pair is None and lines[4][0].pair is None
     game.stats.pairs = {"BR": {"Bolt": 64}}  # too little data on Giant, so it is rated by an estimate
     game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 63}, 63.5)}.get
     lines, _ = render(game)
-    assert "in BR decks" in lines[1][0] and lines[2][0] == "Set average: 60.8% (in BR decks: 63.5%)"
+    assert lines[1][0] == Average(pytest.approx(60.77), "BR", 63.5, False)
     assert [card.name for _, card in lines[4:]] == ["Bolt", "Giant", "Ogre"]
     bolt, giant, ogre = [rating for rating, _ in lines[4:]]
     assert bolt == (60.04, 0.5, True, 64) and giant == (61.5, -0.5, False, 0) and ogre == (None, None, False, 0)
@@ -47,13 +48,12 @@ def test_draft_pack_in_your_colors(game, monkeypatch):
 
 def test_draft_pack_in_colors_you_chose(game):
     list(game.feed('Draft.Notify {"SelfPick":1,"SelfPack":1,"PackCards":"104,101,106,999"}'))
-    assert render(game)[0][1][0] == "Win rates when drawn: data from 17Lands \u25be"  # the arrow: a click picks a pair
     game.chosen = "BR"
-    assert render(game)[0][1][0] == "Win rates when drawn (no data on BR decks): data from 17Lands \u25be"
+    assert render(game)[0][1][0] == Average(pytest.approx(60.77), "BR", None, True)  # no data on BR decks
     game.stats.pairs = {"BR": {"Bolt": 64}}
     game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 63}, 63.5)}.get
     lines, _ = render(game)
-    assert lines[1][0] == "When drawn (in BR decks, your choice): data from 17Lands \u25be"
+    assert lines[1][0] == Average(pytest.approx(60.77), "BR", 63.5, True)
     assert [rating.pair for rating, card in lines[4:]] == [64, 0, 0]
 
 

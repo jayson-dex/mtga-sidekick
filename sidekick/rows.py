@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw, ImageTk
 
 from sidekick.changelog import News
-from sidekick.render import Rating, rating_text
+from sidekick.render import Average, Rating, rating_text
 
 PANEL, TEXT, DIM, GOLD = "#1C2331", "#EDE6D6", "#8C93A3", "#D9B45B"
 INK = "#1C2330"  # letters on mana symbols; not PANEL, which Windows doesn't draw
@@ -90,11 +90,46 @@ def draw_news(canvas, news, font):
     canvas.configure(height=height)
 
 
+def draw_average(canvas, average, font, small, cache):
+    """Like "Set average 55.8% (UR 56.4%)", with the pair as mana symbols, framed in gold if the user chose it.
+    Without a pair, empty circles stand in for them. All that is tagged "pair": a click on it picks one."""
+    line = font.metrics("linespace")
+    height, size = round(line * 1.4), round(line * 0.95)
+    middle, x = height // 2, 0
+    canvas.delete("all")
+
+    def write(text):
+        nonlocal x
+        x = canvas.bbox(canvas.create_text(x, middle, anchor="w", font=font, fill=TEXT, text=text))[2]
+
+    write(f"Set average {average.rate:.1f}% (")
+    pad = 3 if average.chosen else 0  # room for the frame
+    start = x = x + pad
+    for symbol in average.pair or "  ":
+        if symbol.strip():
+            canvas.create_image(x, middle, anchor="w", image=pip(symbol, size, cache), tags="pair")
+            canvas.create_text(x + size / 2, middle, font=small, fill=INK, text=symbol, tags="pair")
+        else:
+            canvas.create_oval(x, middle - size // 2, x + size - 1, middle + size // 2, outline=DIM, tags="pair")
+        x += size + 2
+    x += pad - 2
+    if average.chosen:
+        canvas.create_rectangle(
+            start - pad, middle - size // 2 - pad, x, middle + size // 2 + pad, outline=GOLD, tags="pair"
+        )
+    arrow = canvas.create_text(x + 2, middle, anchor="w", font=small, fill=DIM, text="▾", tags="pair")
+    x = canvas.bbox(arrow)[2] + (line // 4 if average.pair else 0)
+    write(f"{average.in_pair:.1f}%)" if average.in_pair else "no data)" if average.pair else ")")
+    canvas.configure(height=height)
+
+
 def draw_row(canvas, row, card, font, small, cache):
-    """row: Rating, Row or News. font and small: for the text and for the letters in mana symbols.
+    """row: Rating, Row, Average or News. font and small: for the text and for the letters in mana symbols.
     cache: dict that keeps the symbols."""
     if isinstance(row, News):
         return draw_news(canvas, row, font)
+    if isinstance(row, Average):
+        return draw_average(canvas, row, font, small, cache)
     line = font.metrics("linespace")
     height, left, right = round(line * 1.4), 0, canvas.winfo_width()
     middle, gap, size = height // 2, line // 2, round(line * 0.95)

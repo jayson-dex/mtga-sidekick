@@ -6,7 +6,7 @@ Overlay for Magic: The Gathering Arena Limited (Windows).
   [17Lands public game data](https://www.17lands.com/public_datasets) (CC BY 4.0).
   Once your picks settle on two colors, the number in brackets is the win rate in decks of these colors.
   The order, the bars and the gold card follow it. Cards without brackets have too little data there and are estimated.
-  To pick the colors yourself for this draft, click the line with "data from 17Lands" above the list.
+  To pick the colors yourself for this draft, click the mana symbols next to the set average.
 - **Games:** lists the instant-speed plays your opponent can afford: abilities on board,
   and every instant, flash card or discard/cycling effect of the set they could be holding.
   Cards that a permanent of theirs lets them cast as though they had flash are listed too.

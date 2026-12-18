@@ -9,7 +9,9 @@ from sidekick.mana import COLORS, unit_symbol
 # rate: win rate; gain: points above the average, in decks of your colors once there is a pair; both None if unknown
 # pair: win rate in decks of your colors, 0 if they have too little data on the card, None while there is no pair
 Rating = namedtuple("Rating", "rate gain best pair", defaults=(None,))
-SOURCE = "data from 17Lands"  # ends the draft list's heading, which the overlay finds by it
+# The set's average win rate; pair: colors to rate by, or None; in_pair: the average there, None without data;
+# chosen: is the pair the user's choice?
+Average = namedtuple("Average", "rate pair in_pair chosen")
 Row = namedtuple("Row", "name lead note symbols", defaults=("", "", ()))  # lead: number in front of the name
 
 
@@ -51,14 +53,11 @@ def render_badges(game):
 def render_pack(game):
     pack, pick, _ = game.pack
     rows, average, pair, in_pair = rate_pack(game)
-    if pair:
-        kind = f"When drawn (in {pair} decks{', your choice' if game.chosen else ''})"
-    else:
-        kind = f"Win rates when drawn{f' (no data on {game.chosen} decks)' if game.chosen else ''}"
-    out = [(f"Pack {pack}, pick {pick}", None), (f"{kind}: {SOURCE} ▾", None)]  # a click on it picks a pair
+    code = game.stats and game.stats.set_code
+    out = [(Row(f"Pack {pack}, pick {pick}", note=code or ""), None)]
     if average:
-        out.append((f"Set average: {average:.1f}%" + (f" (in {pair} decks: {in_pair:.1f}%)" if pair else ""), None))
-    out.append(("", None))
+        out.append((Average(average, pair or game.chosen, in_pair, bool(game.chosen)), None))
+    out += [("Win rates when drawn, by 17Lands", None), ("", None)]
     if game.stats and game.stats.note:
         out += [(game.stats.note, None), ("", None)]
     return out + sorted((row for row in rows if row[1]), key=lambda row: (row[0].gain is None, -(row[0].gain or 0)))

@@ -17,7 +17,7 @@ from sidekick.cards import CardDB
 from sidekick.changelog import mark_seen, whats_new
 from sidekick.downloads import Images, Updater, log_error
 from sidekick.game import PAIRS, Game
-from sidekick.render import SOURCE, rating_text, render, render_badges
+from sidekick.render import Average, rating_text, render, render_badges
 
 LOG = os.path.expandvars(r"%USERPROFILE%\AppData\LocalLow\Wizards Of The Coast\MTGA\Player.log")
 EDGE, CORNER = 6, 16  # pixels: how thick the edges are, and how far a corner reaches along them
@@ -290,7 +290,7 @@ def run_overlay(demo=None):
     )  # gridded once there is an update
     menu_open = picker_open = mouse_down = False
     spot = None  # where pair_spot is: (x, y, width, height), or None while hidden
-    auto = tk.Label(picker, bg=PANEL, font=UI_FONT, padx=control // 2, pady=control // 4, cursor="hand2")
+    auto = tk.Canvas(picker, bg=PANEL, highlightthickness=0, cursor="hand2", height=control * 3 // 2)
     auto.grid(row=0, column=0, columnspan=5, sticky="w", padx=control // 2, pady=(control // 2, 0))
     choices, choice_pips = {}, {}  # pips of their own: set_size() clears the lists'
     for n, choice in enumerate(PAIRS):
@@ -572,19 +572,24 @@ def run_overlay(demo=None):
             if picker_open and not mouse_on(picker) and not mouse_on(pair_spot):
                 show_picker(False)
 
-    def pair_heading():
-        """The draft list's heading, which opens the picker, or None."""
+    def pair_pips():
+        """Where the pair's mana symbols in the draft list are on the screen, which open the picker: RECT or None."""
         if shown and not folded and game and game.pack:
-            return next((label for (t, _), label in zip(upper.lines, upper.labels) if SOURCE in str(t)), None)
+            line = next((label for (t, _), label in zip(upper.lines, upper.labels) if isinstance(t, Average)), None)
+            area = line and line.bbox("pair")
+            if area:
+                canvas = on_screen(line)
+                return wintypes.RECT(
+                    canvas.left + area[0], canvas.top + area[1], canvas.left + area[2], canvas.top + area[3]
+                )
 
     def place_pair_spot():
-        """Keep pair_spot on the heading, as far as that is in sight."""
+        """Keep pair_spot on the pair's mana symbols, as far as they are in sight."""
         nonlocal spot
-        heading, rect, list_rect = pair_heading(), None, on_screen(upper.window)
-        if heading:
-            label = on_screen(heading)
-            top, bottom = max(label.top, list_rect.top), min(label.bottom, list_rect.bottom)
-            rect = (label.left, top, label.right - label.left, bottom - top) if bottom > top else None
+        pips, rect, list_rect = pair_pips(), None, on_screen(upper.window)
+        if pips:
+            top, bottom = max(pips.top, list_rect.top), min(pips.bottom, list_rect.bottom)
+            rect = (pips.left, top, pips.right - pips.left, bottom - top) if bottom > top else None
         if rect == spot:
             return
         if not rect:
@@ -594,26 +599,41 @@ def run_overlay(demo=None):
         if rect:
             pair_spot.geometry("{2}x{3}+{0}+{1}".format(*rect))  # after showing it: tkinter doesn't move hidden windows
 
-    def draw_choices():
-        guess = game.guess_pair()
-        auto.configure(text=f"Auto ({guess})" if guess else "Auto", fg=TEXT if game.chosen else GOLD)
+    def draw_pips(canvas, left, middle, pair):
+        """Mana symbols of a pair from left; empty circles without one. -> where they end"""
         size = control
+        for color in pair or "  ":
+            if color.strip():
+                canvas.create_image(left, middle, anchor="w", image=pip(color, size, choice_pips))
+                canvas.create_text(left + size / 2, middle, font=(UI_FONT[0], -size * 6 // 10), fill=INK, text=color)
+            else:
+                canvas.create_oval(left, middle - size // 2, left + size - 1, middle + size // 2, outline=DIM)
+            left += size + 2
+        return left - 2
+
+    def draw_choices():
+        size, height = control, control * 3 // 2
+        auto.delete("all")
+        text = auto.create_text(size // 2, height // 2, anchor="w", font=UI_FONT, fill=TEXT, text="Auto")
+        width = draw_pips(auto, auto.bbox(text)[2] + size // 2, height // 2, game.guess_pair()) + size // 2
+        auto.configure(width=width)
+        if not game.chosen:
+            auto.create_rectangle(1, 1, width - 2, height - 2, outline=GOLD)
         for choice, canvas in choices.items():
             canvas.delete("all")
-            width, height = 3 * size, size * 3 // 2
+            width = 3 * size
             if choice == game.chosen:
                 canvas.create_rectangle(1, 1, width - 2, height - 2, outline=GOLD)
-            for n, color in enumerate(choice):
-                x = width // 2 + (2 * n - 1) * (size // 2 + 1)
-                canvas.create_image(x, height // 2, image=pip(color, size, choice_pips))
-                canvas.create_text(x, height // 2, font=(UI_FONT[0], -size * 6 // 10), fill=INK, text=color)
+            draw_pips(canvas, width // 2 - size - 1, height // 2, choice)
 
     def show_picker(on):
         nonlocal picker_open
         picker_open = bool(on and spot)
         if picker_open:
             draw_choices()
-            picker.geometry(f"+{spot[0]}+{spot[1] + spot[3]}")
+            picker.update_idletasks()
+            x = max(box[0], min(spot[0], box[0] + box[2] - picker.winfo_reqwidth()))  # inside the overlay if it fits
+            picker.geometry(f"+{x}+{spot[1] + spot[3]}")
             picker.update_idletasks()
         show_on_top(picker_hwnd, picker_open)
 
