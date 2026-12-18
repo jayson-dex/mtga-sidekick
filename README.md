@@ -59,6 +59,7 @@ Local builds have no version and never update themselves.
 - `sidekick/game.py`: draft and game state from Arena's log, and what the opponent can play.
 - `sidekick/render.py`: the lines the overlay shows. `sidekick/rows.py`: draws the ones with a card.
   `sidekick/pane.py`: a scrollable list of them.
+- `sidekick/controls.py`: the slider and switch in the settings.
 - `sidekick/tray.py`: the icon next to the clock, and starting with Windows.
 - `sidekick/cards.py`, `sidekick/mana.py`: card database, mana costs.
 - `sidekick/changelog.py`: what's new after an update.
