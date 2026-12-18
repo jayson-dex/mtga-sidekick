@@ -55,24 +55,22 @@ def parse_picks(line):
     return draft[1] if made else None, {key: [int(g) for g in re.findall(r"\d+", cards[1])]}
 
 
-def parse_sealed(line):
-    """Card ids of your pool in a sealed event that is still running, if the log line lists your events, else None.
-    Arena lists them with each one's pool when you log in or open the events."""
-    if "Sealed" not in line or not re.search(r'"CardPool": ?\[', line):
+def parse_pool(line):
+    """Card ids of your pool in a Limited event that is still running, if the log line lists your events, else None.
+    Arena lists them with each one's pool, your picks or sealed packs, when you log in or open the events: after
+    a restart that is the only place your picks are."""
+    if not re.search(r'"CardPool": ?\[\d', line):
         return None
     try:
         reply = json.loads(line[line.index("{") :])
     except ValueError:
         return None
     courses = reply.get("Courses") or [reply.get("Course", reply)] if isinstance(reply, dict) else []
-    # shortcut: the last running sealed event if you are in several, upgrade if the log says which one is open
+    # shortcut: the last running Limited event if you are in several, upgrade if the log says which one is open
     pools = [
         c["CardPool"]
         for c in courses
-        if isinstance(c, dict)
-        and "Sealed" in str(c.get("InternalEventName"))
-        and c.get("CurrentModule") != "Complete"
-        and c.get("CardPool")
+        if isinstance(c, dict) and c.get("CurrentModule") != "Complete" and c.get("CardPool")
     ]
     return pools[-1] if pools else None
 
@@ -128,10 +126,11 @@ class Game:
                 self.draft, self.picks = draft[1], {}
             self.pack, self.drafting = (*offered[:2], self.db.as_displayed(offered[2])), True
             self.rate_by(offered[2])
-        sealed = parse_sealed(line)
-        if sealed and not self.drafting and sealed != [grp for grps in self.picks.values() for grp in grps]:
-            self.draft, self.picks, self.chosen = None, {(0, 0): sealed}, None
-            self.rate_by(sealed)
+        pool = parse_pool(line)
+        # In any order: the same picks as the draft logged keep the pair you chose.
+        if pool and not self.drafting and sorted(pool) != sorted(g for grps in self.picks.values() for g in grps):
+            self.draft, self.picks, self.chosen = None, {(0, 0): pool}, None
+            self.rate_by(pool)
         elif re.search(r"==> \w*Draft(Make)?Pick\b", line):
             self.pack = None
         event = re.search(r'"eventId": ?"([^"]+)"', line)

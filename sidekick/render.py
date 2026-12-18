@@ -56,7 +56,7 @@ def render_badges(game):
 
 
 def render_pack(game, grps=None):
-    """grps: card ids of your picks or sealed pool to list instead of the pack, for the deck builder."""
+    """grps: card ids of your picks or pool to list instead of the pack, for the deck builder."""
     rows, average, pair, in_pair = rate_pack(game, grps)
     code = game.stats and game.stats.set_code
     heading = f"Your cards ({len(grps)})" if grps is not None else "Pack {}, pick {}".format(*game.pack[:2])
