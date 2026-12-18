@@ -1,2 +1,4 @@
 # format code with ruff
 0220c238ddbc9e5b71cf74935ed289d0de3f23a4
+# normalize line endings to LF
+c595715b4f564da41b7d81768f1ecaa107edb048
