@@ -282,6 +282,9 @@ def run_overlay(demo=None):
     ignore_any_on = add_switch(3, "Ignore any-color mana in hand guesses", ignore_any)
     on_cards_on = add_switch(4, "Win rates on cards in drafts", on_cards)
     menu.configure(pady=control // 2)
+    update_button = tk.Label(
+        menu, bg="#1b5e20", fg="white", font=UI_BOLD, padx=8, pady=6, cursor="hand2"
+    )  # gridded once there is an update
     menu_open = mouse_down = False
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
 
@@ -316,19 +319,12 @@ def run_overlay(demo=None):
     attach_button = add_button(lambda: attach(), lambda: "Detach" if attached else "Attach to the left side")
     settings_button = add_button(lambda: show_menu(not menu_open), lambda: "Settings")
     settings_button.configure(text=SETTINGS)
+    update_dot = tk.Frame(title, bg="#6DB07A", width="4p", height="4p")  # not a child: hover paints over those
+    update_dot.bindtags(settings_button.bindtags())  # the mouse on it counts as on the button
     fold_button.pack(side="right", fill="y", padx=(0, CORNER))  # leaves the corner free to grab
     attach_button.pack(side="right", fill="y")
     settings_button.pack(side="right", fill="y")
     handle.pack(side="left", fill="both", expand=True)  # last: the first to shrink in a narrow window
-    notice = tk.Label(
-        title,
-        text="Update ready - click to restart",
-        bg="#1b5e20",
-        fg="white",
-        font=UI_BOLD,
-        padx=8,
-        cursor="hand2",
-    )  # packed once there is an update
     news_button = tk.Label(
         title,
         text="Close",
@@ -344,7 +340,7 @@ def run_overlay(demo=None):
     picture.pack()
     images, pictures = Images(), {}
 
-    buttons = fold_button, attach_button, settings_button, notice, news_button
+    buttons = fold_button, attach_button, settings_button, update_dot, news_button
 
     def edge():
         return LINE if attached else EDGE  # only a detached overlay can be resized
@@ -446,7 +442,7 @@ def run_overlay(demo=None):
     bar.bind("<MouseWheel>", lambda e: (lower if e.widget in (divider, heading, grip) else upper).scroll(-e.delta // 2))
     set_size(size)
     set_opacity(opacity)
-    notice.bind("<Button-1>", lambda e: restart())
+    update_button.bind("<Button-1>", lambda e: updater.start())
     news_button.bind("<Button-1>", lambda e: close_news())
     bar.update_idletasks()
     place()
@@ -674,16 +670,27 @@ def run_overlay(demo=None):
 
     def restart():
         """Install the update. The overlay reads Arena's log from the start again, so it picks up a running game."""
-        notice.pack_forget()
         try:
             updater.install()
         except OSError:
+            updater.failed = True
             log_error()
         else:
             sys.exit()
 
+    def show_update():
+        text = updater.button()
+        if text and not update_button.winfo_manager():
+            update_button.grid(row=5, column=0, columnspan=3, sticky="ew", padx=control, pady=control // 2)
+            update_dot.place(in_=settings_button, relx=1, rely=0, x=-3, y=3, anchor="ne")
+        if text:
+            update_button.configure(text=text)
+
     def update():
         nonlocal game, tail
+        if updater.setup:
+            restart()
+        show_update()
         if demo:
             if not shown:
                 show(True)
@@ -695,11 +702,7 @@ def run_overlay(demo=None):
             show_badges([])
             if shown:
                 show(False)
-            if updater.setup:  # during a game only when asked to
-                restart()
             return 2000
-        if updater.setup and not notice.winfo_manager():
-            notice.pack(side="right", fill="y", before=handle)
         active = user32.GetForegroundWindow() in (arena, *hwnds)
         if shown != active:
             show(active)

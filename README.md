@@ -28,7 +28,7 @@ The overlay is attached to the left side of Arena's window. The buttons in its b
 - **Detach:** drag the bar to move the overlay, and its edges or corners to resize it. Click again to attach it.
 - **−** folds the overlay down to its bar, **+** expands it.
 
-It updates itself: new releases install in the background while Arena is closed. During a game, click "Update ready" in the bar to update right away.
+A green dot on the settings button means there is an update. Click "Update to ..." in the settings to install it, also during a game.
 Right-click its icon next to the Windows clock to quit, or to turn off "Start with Windows". Start it again from the Start menu.
 Uninstall under Windows Settings > Apps.
 
@@ -50,8 +50,8 @@ On a branch, collect the changelog files into `CHANGELOG.md`:
 py -m towncrier build --yes --version 0.0.4
 ```
 Commit and open a pull request. Merging it publishes the release. This can also be the last step of a normal pull request.
-GitHub Actions tests, builds and publishes the installer (about 5 minutes). Installed overlays pick it up within an hour.
-Local builds have no version and never update themselves.
+GitHub Actions tests, builds and publishes the installer (about 5 minutes). Installed overlays offer it within an hour.
+Local builds have no version and never look for updates.
 
 ## Code
 - `overlay.py`: start here. Opens the window, or runs the `--replay` check.

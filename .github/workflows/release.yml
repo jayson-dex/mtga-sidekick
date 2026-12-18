@@ -1,5 +1,5 @@
 # Merging a new version in CHANGELOG.md (see README) builds the installer and publishes it.
-# Installed overlays then update themselves.
+# Installed overlays then offer the update.
 name: Release
 on:
   push:

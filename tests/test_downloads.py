@@ -144,7 +144,7 @@ def release(tmp_path, monkeypatch):
     monkeypatch.setattr(
         downloads.urllib.request, "urlopen", lambda request, timeout: io.BytesIO(replies[request.full_url])
     )
-    monkeypatch.setattr(Updater, "__init__", lambda self: setattr(self, "setup", None))  # no background thread
+    monkeypatch.setattr(downloads.threading.Thread, "start", lambda self: None)  # tests call its work directly
 
     def publish(tag):
         replies[downloads.RELEASES] = json.dumps(
@@ -161,27 +161,56 @@ def release(tmp_path, monkeypatch):
     return publish
 
 
-def test_no_update_for_the_running_version(release, tmp_path):
+def test_no_update_for_the_running_version(release):
     release("v0.0.9")
-    assert Updater().download() is None
+    updater = Updater()
+    updater.check()
+    assert updater.button() is None
+
+
+def test_update_is_only_downloaded_when_asked_to(release, tmp_path):
+    release("v0.0.10")
+    updater = Updater()
+    updater.check()
+    assert updater.button() == "Update to 0.0.10"
     assert not (tmp_path / "data").exists()
+    updater.start()
+    assert updater.button() == "Downloading..."
+    updater.download()
+    with open(updater.setup, "rb") as f:
+        assert f.read() == b"installer"
 
 
-def test_update_is_downloaded_after_a_failed_try(release, tmp_path, monkeypatch):
+def test_failed_download_can_be_tried_again(release, tmp_path):
+    release("v0.0.10")
+    updater = Updater()
+    updater.check()
+    updater.release["assets"][1]["browser_download_url"] = "https://x/gone"
+    updater.download()
+    assert updater.button() == "Update failed - click to try again"
+    assert not updater.setup and not updater.busy
+    assert (tmp_path / "data" / "error.log").exists()
+    release("v0.0.10")
+    updater.check()
+    updater.download()
+    assert updater.setup
+
+
+def test_watch_goes_on_after_an_error(release, monkeypatch):
     waits = []
 
     def sleep(seconds):
-        assert not waits, "still no update on the second try"  # otherwise watch() would loop forever
         waits.append(seconds)
+        if len(waits) == 2:
+            raise KeyboardInterrupt  # otherwise watch() would loop forever
         release("v0.0.10")
 
     monkeypatch.setattr(downloads.time, "sleep", sleep)
     updater = Updater()
-    updater.watch()
-    assert waits == [3600]
-    assert (tmp_path / "data" / "error.log").exists()
-    with open(updater.setup, "rb") as f:
-        assert f.read() == b"installer"
+    with pytest.raises(KeyboardInterrupt):
+        updater.watch()
+    assert waits == [3600, 3600]
+    assert updater.button() == "Update to 0.0.10"
 
 
 def test_install(release, monkeypatch):
