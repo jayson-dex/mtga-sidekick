@@ -19,8 +19,9 @@ Deck = namedtuple("Deck", "pair rates current")
 Row = namedtuple("Row", "name lead note symbols", defaults=("", "", ()))  # lead: number in front of the name
 
 
-def rate_pack(game):
-    """-> ([(Rating, card)] in the order Arena shows the pack, the set's average, your colors, the average in decks of
+def rate_pack(game, grps=None):
+    """grps: card ids to rate, by default the pack's.
+    -> ([(Rating, card)] in the order Arena shows the pack, the set's average, your colors, the average in decks of
     these). Unknown cards are (None, None); the last two are None while there is no pair, or no data for it."""
     rates = game.stats.rates if game.stats else {}
     average = sum(rates.values()) / len(rates) if rates else None
@@ -36,7 +37,7 @@ def rate_pack(game):
             return Rating(None, None, False, 0 if pair else None)
         return Rating(rates[name], ranked[name] - middle, ranked[name] == best, own.get(name, 0) if pair else None)
 
-    cards = [game.db.card(grp) for grp in game.pack[2]]
+    cards = [game.db.card(grp) for grp in (game.pack[2] if grps is None else grps)]
     names = [c and c.name.split(" // ")[0] for c in cards]
     best = max((ranked[n] for n in names if n in ranked), default=None)
     rows = [(rating(n), c) if c else (None, None) for n, c in zip(names, cards)]
@@ -54,11 +55,12 @@ def render_badges(game):
     return [rating for rating, _ in rate_pack(game)[0]] if game.pack and game.drafting else []
 
 
-def render_pack(game):
-    pack, pick, _ = game.pack
-    rows, average, pair, in_pair = rate_pack(game)
+def render_pack(game, grps=None):
+    """grps: card ids of your picks or sealed pool to list instead of the pack, for the deck builder."""
+    rows, average, pair, in_pair = rate_pack(game, grps)
     code = game.stats and game.stats.set_code
-    out = [(Row(f"Pack {pack}, pick {pick}", note=code or ""), None)]
+    heading = f"Your cards ({len(grps)})" if grps is not None else "Pack {}, pick {}".format(*game.pack[:2])
+    out = [(Row(heading, note=code or ""), None)]
     if average:
         out.append((Average(average, pair or game.chosen, in_pair, bool(game.chosen)), None))
     out += [("Win rates when drawn, by 17Lands", None), ("", None)]
@@ -142,6 +144,9 @@ def render(game, detailed=False, ignore_any=False):
         ], []
     if game.pack:
         return render_pack(game), render_decks(game)
+    picks = [grp for grps in game.picks.values() for grp in grps]
+    if picks and not game.active():  # building a deck, or between games of a draft
+        return render_pack(game, picks), render_decks(game)
     if not game.active():
         return [("Waiting for a draft pack or a game...", None)], []
     v = game.view(ignore_any)

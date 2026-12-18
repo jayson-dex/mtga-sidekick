@@ -28,6 +28,18 @@ def test_draft_pack(game):
     assert render(game) == WAITING
 
 
+def test_picks_after_the_draft(game):
+    list(game.feed('Draft.Notify {"SelfPick":1,"SelfPack":1,"PackCards":"104,101,106,999"}'))
+    game.stats.decks = {"BR": 55}
+    list(game.feed('{"PickedCards":["101","104","106"]}'))  # a bot draft logs all picks so far
+    list(game.feed("[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}"))
+    lines, decks = render(game)
+    assert lines[0][0] == Row("Your cards (3)", note="TST")
+    assert isinstance(lines[1][0], Average)
+    assert [card.name for _, card in lines[4:]] == ["Giant", "Bolt", "Ogre"]  # best first, like a pack
+    assert decks[0][0] == "Games won by decks, by 17Lands"
+
+
 def test_draft_pack_in_your_colors(game, monkeypatch):
     list(game.feed('Draft.Notify {"SelfPick":9,"SelfPack":1,"PackCards":"104,101,106,999"}'))
     monkeypatch.setattr(game, "pair", lambda: "BR")
