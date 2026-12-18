@@ -2,6 +2,7 @@
 
 demo.py draft [SET]     pack 1, pick 1
 demo.py game [SET [CARD]]  a game in which the opponent has mana open, and the permanent CARD if given
+demo.py game SET UUUU      the opponent has exactly these lands untapped (letters of WUBRG)
 
 Arena must be installed, its card database is used. SET is a set code like TDM,
 or part of a cube's name like powered.
@@ -11,6 +12,7 @@ import ctypes
 import json
 import os
 import random
+import re
 import signal
 import sys
 import tempfile
@@ -60,7 +62,10 @@ def activated(db, grp):
 
 def game(db, code, permanent=None):
     """Log lines of a running game in which the opponent has at least one untapped land.
-    permanent: name of a card the opponent controls, with 7 untapped lands to make use of it."""
+    permanent: name of a card the opponent controls, with 7 untapped lands to make use of it,
+    or the opponent's untapped lands as WUBRG letters, like UUUU."""
+    mana = permanent if permanent and re.fullmatch("[WUBRG]+", permanent) else None
+    permanent = None if mana else permanent
     cards = list(pool(db, code).values())
     chosen = [c for c in cards if c.name == permanent]
     if permanent and not chosen:
@@ -113,6 +118,9 @@ def game(db, code, permanent=None):
     if chosen:
         colors = sorted(chosen[0].colors & set(basics)) or colors
         lands = untapped = 7
+    if mana:
+        colors, lands = list(mana), len(mana)
+        untapped = lands
     for n in range(lands):
         color = colors[n % len(colors)]
         iid = add(battlefield, OPPONENT, basics[color], isTapped=n >= untapped)

@@ -156,6 +156,7 @@ def draw_row(canvas, row, card, font, small, cache):
     height, left, right = round(line * 1.4), 0, canvas.winfo_width()
     middle, gap, size = height // 2, line // 2, round(line * 0.95)
     canvas.delete("all")
+    wrapped = ()
     if isinstance(row, Rating):
         name, note, symbols = card.name, "", card.symbols
         color = rating_color(row)
@@ -167,7 +168,7 @@ def draw_row(canvas, row, card, font, small, cache):
             canvas.create_text(left, middle, anchor="e", font=font, fill=DIM, text=row.lead)
             left += gap
         elif font.measure(name) + gap + len(symbols) * (size + 2) > right:
-            symbols = ()  # the opponent's mana: the text already says how much
+            wrapped, symbols = symbols, ()  # the opponent's mana: on lines of their own below the text
 
     if card:
         strip = max(3, line // 4)
@@ -175,15 +176,35 @@ def draw_row(canvas, row, card, font, small, cache):
         canvas.create_rectangle(left, 2, left + strip, height - 2, fill=fill, width=0, tags="strip")
         strip_left, left = left, left + strip + gap
 
-    for symbol in reversed(symbols):
-        canvas.create_image(right, middle, anchor="e", image=pip(symbol, size, cache))
+    def draw_symbol(symbol, x, y):
+        canvas.create_image(x, y, anchor="w", image=pip(symbol, size, cache))
         if "/" not in symbol:  # two letters don't fit; the two colors say it
-            canvas.create_text(right - size / 2, middle, font=small, fill=INK, text=symbol)
-        right -= size + 2
+            canvas.create_text(x + size / 2, y, font=small, fill=INK, text=symbol)
+
+    for symbol in reversed(symbols):
+        right -= size
+        draw_symbol(symbol, right, middle)
+        right -= 2
     right -= gap * bool(symbols)
 
-    name = fit(name, font, right - left)
-    canvas.create_text(left, middle, anchor="w", font=font, fill=color, text=name)
+    if card or note:
+        name = fit(name, font, right - left)
+        canvas.create_text(left, middle, anchor="w", font=font, fill=color, text=name)
+    else:  # the opponent's line: wraps, with the mana below
+        text = canvas.create_text(
+            left, middle - line // 2, anchor="nw", font=font, fill=color, text=name, width=max(1, right - left)
+        )
+        middle = canvas.bbox(text)[3] - line // 2  # of the last line
+        height = middle + round(line * 0.7)
+    x, y, last = right, middle + line // 6, None  # right: the first symbol starts a new line
+    for symbol in wrapped:
+        x += gap // 2 * (symbol != last)  # a little apart by color, to count them at a glance
+        if x + size > right:
+            x, y = left, y + size + line // 6
+        draw_symbol(symbol, x, y)
+        x, last = x + size + 2, symbol
+    if wrapped:
+        height = y + round(line * 0.7)
     if note:
         after = left + font.measure(name) + gap
         if after + font.measure(note) <= right:
