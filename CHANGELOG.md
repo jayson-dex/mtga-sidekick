@@ -2,6 +2,17 @@
 
 <!-- towncrier release notes start -->
 
+## 0.1.2 (2026-12-18)
+
+### New
+
+- In the deck builder after a draft, and in sealed events, the overlay lists your cards, best win rate first, and the win rates of two-color decks. This works after restarting Arena too. (#22)
+
+### Fixed
+
+- Clicks in the top left corner of the screen work again while Arena is in the background. Until the first draft, an invisible part of the overlay stayed there and caught them.
+
+
 ## 0.1.1 (2026-12-18)
 
 ### New
