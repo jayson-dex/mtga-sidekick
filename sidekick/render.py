@@ -145,7 +145,7 @@ def render(game, detailed=False, ignore_any=False):
     if game.pack:
         return render_pack(game), render_decks(game)
     picks = [grp for grps in game.picks.values() for grp in grps]
-    if picks and not game.active():  # building a deck, or between games of a draft
+    if picks and game.scene == "DeckBuilder" and not game.active():
         return render_pack(game, picks), render_decks(game)
     if not game.active():
         return [("Waiting for a draft pack or a game...", None)], []

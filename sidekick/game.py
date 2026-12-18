@@ -90,6 +90,7 @@ class Game:
         self.cube = None  # instead of set_code and bonus in events that aren't about one set
         self.pack = None  # draft pack waiting for a pick, its cards in the order Arena shows them
         self.drafting = False  # is the draft on the screen?
+        self.scene = None  # the screen Arena shows, like "Home" or "DeckBuilder"
         self.draft, self.picks = None, {}  # see parse_picks()
         self.chosen = None  # the pair the user picked for this draft, like "UR", instead of guess_pair()
         self.deck = []
@@ -116,6 +117,8 @@ class Game:
         if "DETAILED LOGS:" in line:
             self.logs_off = "DISABLED" in line
         scenes = re.search(r'"fromSceneName": ?"(\w*)", ?"toSceneName": ?"(\w*)"', line)
+        if scenes:
+            self.scene = scenes[2]
         if scenes and "Draft" in scenes[0]:
             self.drafting = "Draft" in scenes[2]
         if offered:

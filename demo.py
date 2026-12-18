@@ -28,6 +28,7 @@ BASICS = dict(zip(COLORS, ("Plains", "Island", "Swamp", "Mountain", "Forest")))
 ADD_MANA = dict(zip(COLORS, range(1001, 1006)))  # ability ids of the basics' "{T}: Add ..."
 MANA = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"}
 ME, OPPONENT = 1, 2
+IN_DECK_BUILDER = '{"fromSceneName":"EventLanding","toSceneName":"DeckBuilder"}'
 
 
 def pool(db, code):
@@ -52,15 +53,16 @@ def picks(db, code):
         *draft(db, code),  # loads the set's win rates
         json.dumps({"PickedCards": list(map(str, picked))}),  # like a bot draft: all picks so far
         "[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}",
+        IN_DECK_BUILDER,
     ]
 
 
 def sealed(db, code):
     """The log line that lists your events, with a sealed pool of six packs in it."""
     grps = [c.grp for c in pool(db, code).values()]
-    course = {"InternalEventName": f"Sealed_{code}_20260101", "CurrentModule": "DeckSelect", "CardPool": []}
-    course["CardPool"] = random.sample(grps, min(84, len(grps)))
-    return [json.dumps({"Courses": [course]})]
+    cards = random.sample(grps, min(84, len(grps)))
+    course = {"InternalEventName": f"Sealed_{code}_20260101", "CurrentModule": "DeckSelect", "CardPool": cards}
+    return [json.dumps({"Courses": [course]}), IN_DECK_BUILDER]
 
 
 def mana_cost(text):
