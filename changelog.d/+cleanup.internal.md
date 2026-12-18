@@ -1,0 +1,1 @@
+Tidied up the code: the ruff and towncrier settings are now in pyproject.toml, and the window's layout helpers are in sidekick/layout.py. Pushes to main now also build the installer and start the built program.
