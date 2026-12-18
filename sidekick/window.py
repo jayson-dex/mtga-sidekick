@@ -727,6 +727,8 @@ def run_overlay(demo=None):
 
     show(False)
     show_badges([])
+    # tkinter showed it at the top left of the screen, nearly invisible but taking clicks: spot = None says it is hidden.
+    show_on_top(spot_hwnd, False)
     hover_tick()
     bar.after(50, tick)
     tray = start_tray(NAME, quitting.set)
