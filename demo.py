@@ -1,6 +1,8 @@
 """Try the overlay without Arena running: shows a made-up draft pack or game, different on every start.
 
 demo.py draft [SET]     pack 1, pick 1
+demo.py picks [SET]     the deck builder after a draft: your picks and the win rates of decks
+demo.py sealed [SET]    the deck builder in a sealed event: your pool, rated the same way
 demo.py game [SET [CARD]]  a game in which the opponent has mana open, and the permanent CARD if given
 demo.py game SET UUUU      the opponent has exactly these lands untapped (letters of WUBRG)
 
@@ -38,6 +40,27 @@ def draft(db, code):
     grps = list({c.grp for c in pool(db, code).values()})
     pack = random.sample(grps, min(14, len(grps)))
     return [f'Draft.Notify {{"SelfPick":1,"SelfPack":1,"PackCards":"{",".join(map(str, pack))}"}}']
+
+
+def picks(db, code):
+    """Log lines of a finished draft: the deck builder, with picks mostly in two colors."""
+    cards = list(pool(db, code).values())
+    colors = set(random.sample(COLORS, 2))
+    fits = [c.grp for c in cards if c.colors <= colors]
+    picked = random.sample(fits, min(36, len(fits))) + random.sample([c.grp for c in cards], 6)
+    return [
+        *draft(db, code),  # loads the set's win rates
+        json.dumps({"PickedCards": list(map(str, picked))}),  # like a bot draft: all picks so far
+        "[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}",
+    ]
+
+
+def sealed(db, code):
+    """The log line that lists your events, with a sealed pool of six packs in it."""
+    grps = [c.grp for c in pool(db, code).values()]
+    course = {"InternalEventName": f"Sealed_{code}_20260101", "CurrentModule": "DeckSelect", "CardPool": []}
+    course["CardPool"] = random.sample(grps, min(84, len(grps)))
+    return [json.dumps({"Courses": [course]})]
 
 
 def mana_cost(text):
@@ -174,7 +197,7 @@ def game(db, code, permanent=None):
     ]
 
 
-SCENARIOS = {"draft": draft, "game": game}
+SCENARIOS = {"draft": draft, "picks": picks, "sealed": sealed, "game": game}
 
 
 def main(scenario, code="TDM", *card):

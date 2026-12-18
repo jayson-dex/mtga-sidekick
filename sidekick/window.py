@@ -468,7 +468,7 @@ def run_overlay(demo=None):
 
     def pair_pips():
         """Where the pair's mana symbols in the draft list are on the screen, which open the picker: RECT or None."""
-        if shown and not folded and game and game.pack:
+        if shown and not folded and game:
             line = next((label for (t, _), label in zip(upper.lines, upper.labels) if isinstance(t, Average)), None)
             area = line and line.bbox("pair")
             if area:

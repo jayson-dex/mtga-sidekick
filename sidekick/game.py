@@ -55,6 +55,28 @@ def parse_picks(line):
     return draft[1] if made else None, {key: [int(g) for g in re.findall(r"\d+", cards[1])]}
 
 
+def parse_sealed(line):
+    """Card ids of your pool in a sealed event that is still running, if the log line lists your events, else None.
+    Arena lists them with each one's pool when you log in or open the events."""
+    if "Sealed" not in line or not re.search(r'"CardPool": ?\[', line):
+        return None
+    try:
+        reply = json.loads(line[line.index("{") :])
+    except ValueError:
+        return None
+    courses = reply.get("Courses") or [reply.get("Course", reply)] if isinstance(reply, dict) else []
+    # shortcut: the last running sealed event if you are in several, upgrade if the log says which one is open
+    pools = [
+        c["CardPool"]
+        for c in courses
+        if isinstance(c, dict)
+        and "Sealed" in str(c.get("InternalEventName"))
+        and c.get("CurrentModule") != "Complete"
+        and c.get("CardPool")
+    ]
+    return pools[-1] if pools else None
+
+
 def parse_deck(line):
     """Card ids of your main deck, one per copy. Arena logs it when a game starts and after sideboarding."""
     cards = re.search(r'"deckCards": ?\[([\d, ]+)\]', line)
@@ -105,12 +127,11 @@ class Game:
             if draft and draft[1] != self.draft:
                 self.draft, self.picks = draft[1], {}
             self.pack, self.drafting = (*offered[:2], self.db.as_displayed(offered[2])), True
-            code = self.db.set_of(offered[2])
-            # The last cards of a pack can all be from a bonus sheet; a new draft starts with a big pack.
-            if code and (not self.stats or self.stats.set_code != code and len(offered[2]) >= 8):
-                self.stats = Stats(code)
-            elif not code and (not self.stats or len(offered[2]) >= 8):
-                self.stats = self.cube = self.find_cube(offered[2])
+            self.rate_by(offered[2])
+        sealed = parse_sealed(line)
+        if sealed and not self.drafting and sealed != [grp for grps in self.picks.values() for grp in grps]:
+            self.draft, self.picks, self.chosen = None, {(0, 0): sealed}, None
+            self.rate_by(sealed)
         elif re.search(r"==> \w*Draft(Make)?Pick\b", line):
             self.pack = None
         event = re.search(r'"eventId": ?"([^"]+)"', line)
@@ -152,6 +173,15 @@ class Game:
             elif pair != best or fits[best] == fits[second]:
                 pair = None  # not as soon as the lead is below PAIR_LEAD, or the rates would change back and forth
         return pair
+
+    def rate_by(self, grps):
+        """Load the win rates of the set or cube of these cards: a draft pack or a sealed pool."""
+        code = self.db.set_of(grps)
+        # The last cards of a pack can all be from a bonus sheet; a new draft starts with a big pack.
+        if code and (not self.stats or self.stats.set_code != code and len(grps) >= 8):
+            self.stats = Stats(code)
+        elif not code and (not self.stats or len(grps) >= 8):
+            self.stats = self.cube = self.find_cube(grps)
 
     def find_cube(self, grps):
         names = {c.name for c in map(self.db.card, grps) if c and c.name not in BASICS}

@@ -1,7 +1,9 @@
+import json
+
 from types import SimpleNamespace
 
 from sidekick.cards import Card
-from sidekick.game import Game, parse_deck, parse_pack, parse_picks
+from sidekick.game import Game, parse_deck, parse_pack, parse_picks, parse_sealed
 from sidekick.render import render_deck
 
 PING = "Pinger (battlefield): {T}: Pinger deals 1 damage to any target."
@@ -303,3 +305,28 @@ def test_cube(game, opponent):
     list(game.feed('matchGameRoomStateChangedEvent {"eventId": "PremierDraft_TST_20260101"}'))
     list(game.feed('{"deckCards":[101,103]}'))
     assert game.cube is None and "Bolt" in [c.name for c, *_ in game.view()["maybe"]]
+
+
+def courses(*courses):
+    """The log line listing your events, in the shape Arena logs it."""
+    return json.dumps({"Courses": [{"CardPool": [], **c} for c in courses]})
+
+
+def test_parse_sealed():
+    sealed = {"InternalEventName": "Sealed_TST_20260101", "CurrentModule": "DeckSelect", "CardPool": [101, 104]}
+    draft = {"InternalEventName": "QuickDraft_TST_20260101", "CurrentModule": "CreateMatch", "CardPool": [106]}
+    assert parse_sealed(courses({"InternalEventName": "Ladder"}, draft, sealed)) == [101, 104]
+    assert parse_sealed(courses(draft)) is None  # picks come from the draft itself
+    assert parse_sealed(courses({**sealed, "CurrentModule": "Complete"})) is None
+    assert parse_sealed(json.dumps({"Course": sealed})) == [101, 104]  # one event, as when you join it
+    assert parse_sealed('"CardPool":[ "Sealed" not json') is None
+
+
+def test_sealed_pool(game):
+    sealed = {"InternalEventName": "Sealed_TST_20260101", "CurrentModule": "DeckSelect", "CardPool": [101, 104, 106]}
+    game.chosen = "BR"
+    list(game.feed(courses(sealed)))
+    assert game.picks == {(0, 0): [101, 104, 106]} and game.stats.set_code == "TST" and game.chosen is None
+    game.chosen = "BR"
+    list(game.feed(courses(sealed)))  # listed again: keeps the pair you chose
+    assert game.chosen == "BR"
