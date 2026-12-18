@@ -2,6 +2,20 @@
 
 <!-- towncrier release notes start -->
 
+## 0.1.1 (2026-12-18)
+
+### New
+
+- Sidekick no longer updates itself. A green dot on the settings button means there is an update, and a button in the settings installs it. (Sidekick restarts and picks up your running game.) (#28)
+- Once your draft picks settle on two colors, the win rate in decks of these colors is shown in brackets behind the normal one. The best pick and the order of the list follow it. A click on the colors next to the set average lets you pick them yourself, for the current draft. Below the pack, a table shows the win rate of each two-color deck, with and without a splash. (#42)
+- The overlay has a new look: a thin frame instead of thick borders, and settings with proper sliders and switches.
+
+### Internal
+
+- All files use LF line endings, so edits on Windows and elsewhere stop flipping them.
+- Tidied up the code: the ruff and towncrier settings are now in pyproject.toml, and the window's layout helpers are in sidekick/layout.py. Pushes to main now also build the installer and start the built program.
+
+
 ## 0.1.0 (2026-12-16)
 
 ### New
