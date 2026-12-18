@@ -41,15 +41,20 @@ def log_error():
 
 def win_rates(game_data):
     """17Lands game data (binary csv.gz file) -> {"rates": {card name: GIH WR in percent}, "pairs": the same for each
-    two-color deck, like {"WU": {...}}, "averages": {"all": GIH WR of all cards together, "WU": ...}}"""
+    two-color deck, like {"WU": {...}}, "averages": {"all": GIH WR of all cards together, "WU": ...},
+    "decks": {"WU": game win rate of these decks, "WU+": the same with a splash, ...}}"""
     with io.TextIOWrapper(gzip.open(game_data), encoding="utf-8", newline="") as f:
         rows = csv.reader(f)
         head = next(rows)
         col = {name: i for i, name in enumerate(head)}
-        won, colors = col["won"], col["main_colors"]  # without splashes
+        won, colors, splash = col["won"], col["main_colors"], col["splash_colors"]  # main: without splashes
         cards = [(name[6:], i, col["opening_hand_" + name[6:]]) for name, i in col.items() if name.startswith("drawn_")]
         seen, wins = defaultdict(Counter), defaultdict(Counter)  # by the deck's colors
+        games, won_games = Counter(), Counter()  # by the deck's colors, with a "+" for a splash
         for row in rows:
+            deck = row[colors] + "+" * bool(row[splash])
+            games[deck] += 1
+            won_games[deck] += row[won] == "True"
             deck_seen, deck_wins = seen[row[colors]], wins[row[colors]]
             for name, drawn, opening in cards:
                 if row[drawn] != "0" or row[opening] != "0":
@@ -69,6 +74,11 @@ def win_rates(game_data):
         "averages": {
             deck: 100 * wins[deck].total() / seen[deck].total() for deck in ["all", *pairs] if seen[deck].total()
         },
+        "decks": {
+            deck: 100 * won_games[deck] / n
+            for deck, n in games.items()
+            if len(deck.rstrip("+")) == 2 and n >= MIN_SAMPLE
+        },
     }
 
 
@@ -77,7 +87,7 @@ class Stats:
 
     def __init__(self, set_code):
         self.set_code, self.rates, self.note = set_code, {}, "Loading 17Lands win rates..."
-        self.pairs, self.averages = {}, {}  # see win_rates()
+        self.pairs, self.averages, self.decks = {}, {}, {}  # see win_rates()
         threading.Thread(target=self.load, daemon=True).start()
 
     def load(self):
@@ -86,8 +96,8 @@ class Stats:
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
-            outdated = "pairs" not in data  # up to 0.1.0 the file only had the rates
-            self.use({"rates": data, "pairs": {}, "averages": {}} if outdated else data)
+            outdated = "decks" not in data  # up to 0.1.0 the file only had the rates, then no deck win rates
+            self.use(data if "pairs" in data else {"rates": data, "pairs": {}, "averages": {}})
         except (OSError, ValueError):
             pass
         try:
@@ -106,6 +116,7 @@ class Stats:
 
     def use(self, data):
         self.rates, self.pairs, self.averages = data["rates"], data["pairs"], data["averages"]
+        self.decks = data.get("decks", {})
 
     def rates_in(self, colors):
         """-> ({card name: GIH WR in decks of two colors, like "WU"}, their average), or None with too little data.

@@ -101,7 +101,7 @@ def game(db, monkeypatch):
         sidekick.game,
         "Stats",
         lambda code: SimpleNamespace(
-            set_code=code, rates={"Bolt": 60.04, "Giant": 61.5}, note="", rates_in=lambda colors: None
+            set_code=code, rates={"Bolt": 60.04, "Giant": 61.5}, note="", rates_in=lambda colors: None, decks={}
         ),
     )  # the real one downloads
     monkeypatch.setattr(sidekick.game, "Bonus", lambda code: SimpleNamespace(set_code=code, cards=[]))
@@ -109,7 +109,7 @@ def game(db, monkeypatch):
         sidekick.game,
         "Cube",
         lambda names: SimpleNamespace(
-            names=names, cards=[], rates={}, note="", status="Loading...", fits=lambda names: True
+            names=names, cards=[], rates={}, decks={}, note="", status="Loading...", fits=lambda names: True
         ),
     )
     return Game(db)

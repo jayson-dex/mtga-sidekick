@@ -4,6 +4,7 @@ from collections import Counter, namedtuple
 from math import comb
 
 from sidekick.cards import CREATURE, INSTANT, LAND, SORCERY
+from sidekick.game import PAIRS
 from sidekick.mana import COLORS, unit_symbol
 
 # rate: win rate; gain: points above the average, in decks of your colors once there is a pair; both None if unknown
@@ -12,6 +13,9 @@ Rating = namedtuple("Rating", "rate gain best pair", defaults=(None,))
 # The set's average win rate; pair: colors to rate by, or None; in_pair: the average there, None without data;
 # chosen: is the pair the user's choice?
 Average = namedtuple("Average", "rate pair in_pair chosen")
+# A line of the table of two-color decks: pair like "UR" ("" in its head), win rates without and with a splash as
+# text, and whether you draft that pair
+Deck = namedtuple("Deck", "pair rates current")
 Row = namedtuple("Row", "name lead note symbols", defaults=("", "", ()))  # lead: number in front of the name
 
 
@@ -61,6 +65,21 @@ def render_pack(game):
     if game.stats and game.stats.note:
         out += [(game.stats.note, None), ("", None)]
     return out + sorted((row for row in rows if row[1]), key=lambda row: (row[0].gain is None, -(row[0].gain or 0)))
+
+
+def render_decks(game):
+    """The win rate of each two-color deck, best first, after the heading for the divider; empty without data."""
+    decks = game.stats.decks if game.stats else {}
+    if not decks:
+        return []
+
+    def text(deck):
+        return f"{decks[deck]:.1f}%" if deck in decks else "–"
+
+    pair = game.pair()
+    best = sorted(PAIRS, key=lambda p: -decks.get(p, 0))
+    head = [("Games won by decks, by 17Lands", None), (Deck("", ("Two colors", "With splash"), False), None)]
+    return head + [(Deck(p, (text(p), text(p + "+")), p == pair), None) for p in best]
 
 
 def detailed_odds(left, cards):
@@ -122,7 +141,7 @@ def render(game, detailed=False, ignore_any=False):
             ("Detailed Logs (Plugin Support), then restart Arena.", None),
         ], []
     if game.pack:
-        return render_pack(game), []
+        return render_pack(game), render_decks(game)
     if not game.active():
         return [("Waiting for a draft pack or a game...", None)], []
     v = game.view(ignore_any)

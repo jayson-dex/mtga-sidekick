@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw, ImageTk
 
 from sidekick.changelog import News
-from sidekick.render import Average, Rating, rating_text
+from sidekick.render import Average, Deck, Rating, rating_text
 
 PANEL, TEXT, DIM, GOLD = "#1C2331", "#EDE6D6", "#8C93A3", "#D9B45B"
 INK = "#1C2330"  # letters on mana symbols; not PANEL, which Windows doesn't draw
@@ -123,13 +123,35 @@ def draw_average(canvas, average, font, small, cache):
     canvas.configure(height=height)
 
 
+def draw_deck(canvas, deck, font, small, cache):
+    """A line of the deck table: the pair as mana symbols, framed in gold if you draft it, then its win rates."""
+    line = font.metrics("linespace")
+    height, size, right = round(line * 1.4), round(line * 0.95), canvas.winfo_width()
+    middle, pad, x = height // 2, 3, 3
+    column = font.measure("With splash") + line  # the widest heading, and room between the columns
+    canvas.delete("all")
+    for symbol in deck.pair:
+        canvas.create_image(x, middle, anchor="w", image=pip(symbol, size, cache))
+        canvas.create_text(x + size / 2, middle, font=small, fill=INK, text=symbol)
+        x += size + 2
+    if deck.current:
+        canvas.create_rectangle(0, middle - size // 2 - pad, x - 2 + pad, middle + size // 2 + pad, outline=GOLD)
+    for i, text in enumerate(reversed(deck.rates)):
+        canvas.create_text(
+            right - i * column, middle, anchor="e", font=font, fill=TEXT if deck.pair else DIM, text=text
+        )
+    canvas.configure(height=height)
+
+
 def draw_row(canvas, row, card, font, small, cache):
-    """row: Rating, Row, Average or News. font and small: for the text and for the letters in mana symbols.
+    """row: Rating, Row, Average, Deck or News. font and small: for the text and for the letters in mana symbols.
     cache: dict that keeps the symbols."""
     if isinstance(row, News):
         return draw_news(canvas, row, font)
     if isinstance(row, Average):
         return draw_average(canvas, row, font, small, cache)
+    if isinstance(row, Deck):
+        return draw_deck(canvas, row, font, small, cache)
     line = font.metrics("linespace")
     height, left, right = round(line * 1.4), 0, canvas.winfo_width()
     middle, gap, size = height // 2, line // 2, round(line * 0.95)

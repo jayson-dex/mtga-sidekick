@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sidekick.render import Average, Row, detailed_odds, rating_text, render, render_badges
+from sidekick.render import Average, Deck, Row, detailed_odds, rating_text, render, render_badges
 
 WAITING = [("Waiting for a draft pack or a game...", None)], []
 
@@ -55,6 +55,18 @@ def test_draft_pack_in_colors_you_chose(game):
     lines, _ = render(game)
     assert lines[1][0] == Average(pytest.approx(60.77), "BR", 63.5, True)
     assert [rating.pair for rating, card in lines[4:]] == [64, 0, 0]
+
+
+def test_deck_win_rates_under_a_pack(game):
+    list(game.feed('Draft.Notify {"SelfPick":1,"SelfPack":1,"PackCards":"104,101,106,999"}'))
+    assert render(game)[1] == []  # no data yet
+    game.stats.decks = {"BR": 55, "BR+": 51.25, "UR": 57, "WU+": 50}
+    game.chosen = "BR"
+    decks = [deck for deck, _ in render(game)[1]]
+    assert decks[0] == "Games won by decks, by 17Lands"  # on the divider
+    assert decks[1] == Deck("", ("Two colors", "With splash"), False)
+    assert decks[2:4] == [Deck("UR", ("57.0%", "–"), False), Deck("BR", ("55.0%", "51.2%"), True)]
+    assert len(decks) == 12 and decks[-1].rates == ("–", "–")  # all ten pairs; WU only with a splash
 
 
 def test_badges_follow_the_draft_screen(game):
