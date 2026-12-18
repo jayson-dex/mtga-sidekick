@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sidekick.render import Row, detailed_odds, render, render_badges
+from sidekick.render import Average, Deck, Row, detailed_odds, rating_text, render, render_badges
 
 WAITING = [("Waiting for a draft pack or a game...", None)], []
 
@@ -13,18 +13,60 @@ def test_draft_pack(game):
     assert game.stats.set_code == "TST"
     lines, deck = render(game)
     assert not deck
-    assert lines[0][0] == "Pack 1, pick 2"
-    assert "average: 60.8%" in lines[2][0]
+    assert lines[0][0] == Row("Pack 1, pick 2", note="TST")
+    assert lines[1][0] == Average(pytest.approx(60.77), None, None, False)
+    assert lines[2][0] == "Win rates when drawn, by 17Lands"
     # Best win rate first, cards without one last
     assert [card.name for _, card in lines[4:]] == ["Giant", "Bolt", "Ogre"]
     giant, bolt, ogre = [rating for rating, _ in lines[4:]]
-    assert giant == (61.5, pytest.approx(0.73), True)
-    assert bolt == (60.04, pytest.approx(-0.73), False)
-    assert ogre == (None, None, False)
+    assert giant == (61.5, pytest.approx(0.73), True, None)
+    assert bolt == (60.04, pytest.approx(-0.73), False, None)
+    assert ogre == (None, None, False, None)
     game.stats.rates = {}  # still loading
-    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False)] * 3
+    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False, None)] * 3
     list(game.feed("[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}"))
     assert render(game) == WAITING
+
+
+def test_draft_pack_in_your_colors(game, monkeypatch):
+    list(game.feed('Draft.Notify {"SelfPick":9,"SelfPack":1,"PackCards":"104,101,106,999"}'))
+    monkeypatch.setattr(game, "pair", lambda: "BR")
+    lines, _ = render(game)  # no data for the pair
+    assert lines[1][0].pair is None and lines[4][0].pair is None
+    game.stats.pairs = {"BR": {"Bolt": 64}}  # too little data on Giant, so it is rated by an estimate
+    game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 63}, 63.5)}.get
+    lines, _ = render(game)
+    assert lines[1][0] == Average(pytest.approx(60.77), "BR", 63.5, False)
+    assert [card.name for _, card in lines[4:]] == ["Bolt", "Giant", "Ogre"]
+    bolt, giant, ogre = [rating for rating, _ in lines[4:]]
+    assert bolt == (60.04, 0.5, True, 64) and giant == (61.5, -0.5, False, 0) and ogre == (None, None, False, 0)
+    assert [rating_text(r) for r in (bolt, giant, ogre)] == ["60.0 (64.0)", "61.5", "–"]
+    assert render_badges(game) == [ogre, bolt, giant, None]  # the same on the cards
+    game.stats.rates = {}  # still loading
+    assert [rating for rating, card in render(game)[0] if card] == [(None, None, False, None)] * 3
+
+
+def test_draft_pack_in_colors_you_chose(game):
+    list(game.feed('Draft.Notify {"SelfPick":1,"SelfPack":1,"PackCards":"104,101,106,999"}'))
+    game.chosen = "BR"
+    assert render(game)[0][1][0] == Average(pytest.approx(60.77), "BR", None, True)  # no data on BR decks
+    game.stats.pairs = {"BR": {"Bolt": 64}}
+    game.stats.rates_in = {"BR": ({"Bolt": 64, "Giant": 63}, 63.5)}.get
+    lines, _ = render(game)
+    assert lines[1][0] == Average(pytest.approx(60.77), "BR", 63.5, True)
+    assert [rating.pair for rating, card in lines[4:]] == [64, 0, 0]
+
+
+def test_deck_win_rates_under_a_pack(game):
+    list(game.feed('Draft.Notify {"SelfPick":1,"SelfPack":1,"PackCards":"104,101,106,999"}'))
+    assert render(game)[1] == []  # no data yet
+    game.stats.decks = {"BR": 55, "BR+": 51.25, "UR": 57, "WU+": 50}
+    game.chosen = "BR"
+    decks = [deck for deck, _ in render(game)[1]]
+    assert decks[0] == "Games won by decks, by 17Lands"  # on the divider
+    assert decks[1] == Deck("", ("Two colors", "With splash"), False)
+    assert decks[2:4] == [Deck("UR", ("57.0%", "–"), False), Deck("BR", ("55.0%", "51.2%"), True)]
+    assert len(decks) == 12 and decks[-1].rates == ("–", "–")  # all ten pairs; WU only with a splash
 
 
 def test_badges_follow_the_draft_screen(game):

@@ -16,8 +16,8 @@ from sidekick import VERSION, downloads
 from sidekick.cards import CardDB
 from sidekick.changelog import mark_seen, whats_new
 from sidekick.downloads import Images, Updater, log_error
-from sidekick.game import Game
-from sidekick.render import render, render_badges
+from sidekick.game import PAIRS, Game
+from sidekick.render import Average, rating_text, render, render_badges
 
 LOG = os.path.expandvars(r"%USERPROFILE%\AppData\LocalLow\Wizards Of The Coast\MTGA\Player.log")
 EDGE, CORNER = 6, 16  # pixels: how thick the edges are, and how far a corner reaches along them
@@ -188,7 +188,7 @@ def run_overlay(demo=None):
 
     from sidekick.controls import Slider, Switch
     from sidekick.pane import Pane
-    from sidekick.rows import DIM, GOLD, INK, PANEL, TEXT, rating_color
+    from sidekick.rows import DIM, GOLD, INK, PANEL, TEXT, pip, rating_color
     from sidekick.tray import start_tray
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
@@ -208,15 +208,18 @@ def run_overlay(demo=None):
     preview = tk.Toplevel(bar)  # card image next to the line under the mouse
     menu = tk.Toplevel(bar)  # settings, below their button
     badges = tk.Toplevel(bar)  # win rates on the cards in Arena's draft screen
-    for w in (bar, upper.window, lower.window, back, badges, preview, menu):
+    picker = tk.Toplevel(bar)  # the color pair to rate a draft by, below the draft list's heading
+    # Over that heading, nearly invisible but taking clicks, which the list lets through to Arena. Opens the picker.
+    pair_spot = tk.Toplevel(bar, cursor="hand2")
+    for w in (bar, upper.window, lower.window, back, badges, preview, menu, picker, pair_spot):
         w.overrideredirect(True)
         w.attributes("-topmost", True)
-        w.attributes("-alpha", 1 if w in (preview, menu) else 0.97)
+        w.attributes("-alpha", 1 if w in (preview, menu, picker) else 0.01 if w is pair_spot else 0.97)
     EDGE_COLOR, HOVER, FRAME = "#121824", "#2A3448", "#7A6840"
     UI_FONT, UI_BOLD = ("Bahnschrift", 10), ("Bahnschrift", 10, "bold")
     LINE = 1  # pixels: the frame around the overlay and the settings
     HOLE = "#010203"  # Windows doesn't draw this color and lets clicks on it through
-    for w, color in ((bar, EDGE_COLOR), (menu, PANEL)):
+    for w, color in ((bar, EDGE_COLOR), (menu, PANEL), (picker, PANEL)):
         w.configure(bg=color, highlightthickness=LINE, highlightbackground=FRAME, highlightcolor=FRAME)
     bar.attributes("-transparentcolor", HOLE)
     badges.attributes("-transparentcolor", HOLE)
@@ -285,7 +288,20 @@ def run_overlay(demo=None):
     update_button = tk.Label(
         menu, bg="#1b5e20", fg="white", font=UI_BOLD, padx=8, pady=6, cursor="hand2"
     )  # gridded once there is an update
-    menu_open = mouse_down = False
+    menu_open = picker_open = mouse_down = False
+    spot = None  # where pair_spot is: (x, y, width, height), or None while hidden
+    auto = tk.Canvas(picker, bg=PANEL, highlightthickness=0, cursor="hand2", height=control * 3 // 2)
+    auto.grid(row=0, column=0, columnspan=5, sticky="w", padx=control // 2, pady=(control // 2, 0))
+    choices, choice_pips = {}, {}  # pips of their own: set_size() clears the lists'
+    for n, choice in enumerate(PAIRS):
+        canvas = tk.Canvas(
+            picker, bg=PANEL, highlightthickness=0, cursor="hand2", width=3 * control, height=control * 3 // 2
+        )
+        canvas.grid(
+            row=1 + n // 5, column=n % 5, padx=(control // 2 if n % 5 == 0 else 0, control // 2 if n % 5 == 4 else 0)
+        )
+        choices[choice] = canvas
+    picker.configure(pady=control // 4)
     NAME = f"MTGA Sidekick {VERSION or '(local build)'}"
 
     def name():
@@ -444,18 +460,23 @@ def run_overlay(demo=None):
     set_opacity(opacity)
     update_button.bind("<Button-1>", lambda e: updater.start())
     news_button.bind("<Button-1>", lambda e: close_news())
+    pair_spot.bind("<Button-1>", lambda e: show_picker(not picker_open))
+    auto.bind("<Button-1>", lambda e: choose(None))
+    for choice, canvas in choices.items():
+        canvas.bind("<Button-1>", lambda e, choice=choice: choose(choice))
     bar.update_idletasks()
     place()
 
     bar.update()
     EXSTYLE, LAYERED, TRANSPARENT, NOACTIVATE = -20, 0x80000, 0x20, 0x8000000
     SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
-    bar_hwnd, upper_hwnd, lower_hwnd, back_hwnd, badges_hwnd, preview_hwnd, menu_hwnd = hwnds = [
-        user32.GetParent(w.winfo_id()) for w in (bar, upper.window, lower.window, back, badges, preview, menu)
-    ]
+    windows = bar, upper.window, lower.window, back, badges, preview, menu, picker, pair_spot
+    bar_hwnd, upper_hwnd, lower_hwnd, back_hwnd, badges_hwnd, preview_hwnd, menu_hwnd, picker_hwnd, spot_hwnd = (
+        hwnds
+    ) = [user32.GetParent(w.winfo_id()) for w in windows]
     through = NOACTIVATE | LAYERED | TRANSPARENT
     for hwnd in hwnds:
-        flags = NOACTIVATE if hwnd in (bar_hwnd, menu_hwnd) else through
+        flags = NOACTIVATE if hwnd in (bar_hwnd, menu_hwnd, picker_hwnd, spot_hwnd) else through
         user32.SetWindowLongW(hwnd, EXSTYLE, user32.GetWindowLongW(hwnd, EXSTYLE) | flags)
     NOSIZE, NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 1, 2, 0x10, 0x40
     for above, below in pairwise(hwnds[:4]):  # back goes below the bar and the lists
@@ -483,6 +504,7 @@ def run_overlay(demo=None):
             place()  # again: tkinter doesn't move hidden windows
         else:
             show_menu(False)
+            show_picker(False)
 
     def show_badges(ratings):
         """ratings: see render_badges(); empty hides them."""
@@ -501,9 +523,11 @@ def run_overlay(demo=None):
         x, y, width, height = new[1]
         badges.geometry(f"{width}x{height}+{x}+{y}")  # after showing it: tkinter doesn't move hidden windows
         badge_font.configure(size=-max(10, height // 70))  # negative: pixels, so it grows with Arena's cards
-        half_x, half_y = badge_font.measure("00.0") * 3 // 4, badge_font.metrics("linespace") // 2
+        edge, half_y = badge_font.measure("00.0") // 4, badge_font.metrics("linespace") // 2
         for n, ((x, y), rating) in enumerate(zip(card_slots(width, height, len(ratings), new[2]), ratings)):
             if rating and rating.rate:
+                text = rating_text(rating)
+                half_x = badge_font.measure(text) // 2 + edge
                 badge_canvas.create_rectangle(
                     x - half_x,
                     y - half_y,
@@ -513,9 +537,7 @@ def run_overlay(demo=None):
                     outline=GOLD if rating.best else DIM,
                     tags=f"card{n}",
                 )
-                badge_canvas.create_text(
-                    x, y, font=badge_font, fill=rating_color(rating), text=f"{rating.rate:.1f}", tags=f"card{n}"
-                )
+                badge_canvas.create_text(x, y, font=badge_font, fill=rating_color(rating), text=text, tags=f"card{n}")
 
     def uncover_zoom():
         """Leave only the label of the card under the mouse: Arena shows that card enlarged, over some of the others."""
@@ -540,11 +562,86 @@ def run_overlay(demo=None):
         show_on_top(menu_hwnd, on)
 
     def close_menu():
-        """Close the settings when a mouse press starts outside of them. tkinter doesn't see clicks on Arena."""
+        """Close the settings or the picker when a mouse press starts outside of them. tkinter doesn't see clicks on
+        Arena."""
         nonlocal mouse_down
         was_down, mouse_down = mouse_down, bool(user32.GetAsyncKeyState(1) & 0x8000)
-        if menu_open and mouse_down and not was_down and not mouse_on(menu) and not mouse_on(settings_button):
-            show_menu(False)
+        if mouse_down and not was_down:
+            if menu_open and not mouse_on(menu) and not mouse_on(settings_button):
+                show_menu(False)
+            if picker_open and not mouse_on(picker) and not mouse_on(pair_spot):
+                show_picker(False)
+
+    def pair_pips():
+        """Where the pair's mana symbols in the draft list are on the screen, which open the picker: RECT or None."""
+        if shown and not folded and game and game.pack:
+            line = next((label for (t, _), label in zip(upper.lines, upper.labels) if isinstance(t, Average)), None)
+            area = line and line.bbox("pair")
+            if area:
+                canvas = on_screen(line)
+                return wintypes.RECT(
+                    canvas.left + area[0], canvas.top + area[1], canvas.left + area[2], canvas.top + area[3]
+                )
+
+    def place_pair_spot():
+        """Keep pair_spot on the pair's mana symbols, as far as they are in sight."""
+        nonlocal spot
+        pips, rect, list_rect = pair_pips(), None, on_screen(upper.window)
+        if pips:
+            top, bottom = max(pips.top, list_rect.top), min(pips.bottom, list_rect.bottom)
+            rect = (pips.left, top, pips.right - pips.left, bottom - top) if bottom > top else None
+        if rect == spot:
+            return
+        if not rect:
+            show_picker(False)
+        show_on_top(spot_hwnd, rect)
+        spot = rect
+        if rect:
+            pair_spot.geometry("{2}x{3}+{0}+{1}".format(*rect))  # after showing it: tkinter doesn't move hidden windows
+
+    def draw_pips(canvas, left, middle, pair):
+        """Mana symbols of a pair from left; empty circles without one. -> where they end"""
+        size = control
+        for color in pair or "  ":
+            if color.strip():
+                canvas.create_image(left, middle, anchor="w", image=pip(color, size, choice_pips))
+                canvas.create_text(left + size / 2, middle, font=(UI_FONT[0], -size * 6 // 10), fill=INK, text=color)
+            else:
+                canvas.create_oval(left, middle - size // 2, left + size - 1, middle + size // 2, outline=DIM)
+            left += size + 2
+        return left - 2
+
+    def draw_choices():
+        size, height = control, control * 3 // 2
+        auto.delete("all")
+        text = auto.create_text(size // 2, height // 2, anchor="w", font=UI_FONT, fill=TEXT, text="Auto")
+        width = draw_pips(auto, auto.bbox(text)[2] + size // 2, height // 2, game.guess_pair()) + size // 2
+        auto.configure(width=width)
+        if not game.chosen:
+            auto.create_rectangle(1, 1, width - 2, height - 2, outline=GOLD)
+        for choice, canvas in choices.items():
+            canvas.delete("all")
+            width = 3 * size
+            if choice == game.chosen:
+                canvas.create_rectangle(1, 1, width - 2, height - 2, outline=GOLD)
+            draw_pips(canvas, width // 2 - size - 1, height // 2, choice)
+
+    def show_picker(on):
+        nonlocal picker_open
+        picker_open = bool(on and spot)
+        if picker_open:
+            draw_choices()
+            picker.update_idletasks()
+            x = max(box[0], min(spot[0], box[0] + box[2] - picker.winfo_reqwidth()))  # inside the overlay if it fits
+            picker.geometry(f"+{x}+{spot[1] + spot[3]}")
+            picker.update_idletasks()
+        show_on_top(picker_hwnd, picker_open)
+
+    def choose(pair):
+        """Rate this draft by the pair, or by the guessed one with None. The picker is only there in a draft."""
+        game.chosen = pair
+        set_lists(*render(game, detailed_on.get(), ignore_any_on.get()))
+        show_picker(False)
 
     def on_screen(widget):
         """Its RECT. Not tk's winfo_rootx(), which misses moves of a hidden window."""
@@ -636,10 +733,11 @@ def run_overlay(demo=None):
             take_wheel()
             hover()
             uncover_zoom()
+            place_pair_spot()
         except Exception:
             log_error()
         # Often enough to scroll smoothly and not miss a click.
-        bar.after(20 if hook or menu_open else 100 if shown else 500, hover_tick)
+        bar.after(20 if hook or menu_open or picker_open else 100 if shown else 500, hover_tick)
 
     def fold():
         """Toggle between the full overlay and just the title bar."""

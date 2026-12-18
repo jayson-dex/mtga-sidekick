@@ -3,6 +3,7 @@
 import json
 import re
 from collections import Counter
+from itertools import combinations
 
 from sidekick.cards import LAND, covers, flash_grant, readable
 from sidekick.downloads import Bonus, Cube, Stats
@@ -11,6 +12,10 @@ from sidekick.mana import COLOR_NAMES, COLORS, action_cost, can_pay, cost_symbol
 HASTE = 9
 BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest"}
 CONSTRUCTED = 60  # cards; Limited decks are smaller
+# When a draft has settled on two colors: picks that fit them, and how many more than fit any other pair. In random
+# samples of 10 cards from the final pools in 17Lands' data, that was the deck's pair 92% of the time.
+PAIR_PICKS, PAIR_LEAD = 6, 2
+PAIRS = [a + b for a, b in combinations(COLORS, 2)]  # "WU", "WB", ...: 17Lands' order of colors
 SEEN_ZONES = {f"ZoneType_{z}" for z in ("Hand", "Battlefield", "Graveyard", "Exile", "Stack")}
 SORCERY_SPEED = re.compile(
     r"as a sorcery|^(Station|Equip|Reconfigure|Saddle|Level up|Unearth|Embalm|Eternalize|Encore|Scavenge|Outlast)\b",
@@ -33,6 +38,23 @@ def parse_pack(line):
     return pack, pick, [int(g) for g in re.findall(r"\d+", cards[1])]
 
 
+def parse_picks(line):
+    """(draft id, {(pack, pick): card ids}) if the log line says what you picked, else None.
+    Player drafts log each pick, bot drafts all so far with each pack; those have no id and one entry."""
+    if "PickedCards" not in line and "DraftMakePick" not in line:
+        return None
+    line = line.replace("\\", "")
+    made = re.search(r'"GrpIds": ?\[([\d, ]+)\]', line) if "==> EventPlayerDraftMakePick" in line else None
+    cards = made or re.search(r'"PickedCards": ?\[([^\]]*)\]', line)
+    if not cards:
+        return None
+    draft, *numbers = (re.search(rf'"{k}": ?"?([\w-]+)', line) for k in ("DraftId", "Pack", "Pick"))
+    if made and not (draft and all(numbers)):
+        return None
+    key = tuple(int(n[1]) for n in numbers) if made else (0, 0)
+    return draft[1] if made else None, {key: [int(g) for g in re.findall(r"\d+", cards[1])]}
+
+
 def parse_deck(line):
     """Card ids of your main deck, one per copy. Arena logs it when a game starts and after sideboarding."""
     cards = re.search(r'"deckCards": ?\[([\d, ]+)\]', line)
@@ -48,6 +70,8 @@ class Game:
         self.cube = None  # instead of set_code and bonus in events that aren't about one set
         self.pack = None  # draft pack waiting for a pick, its cards in the order Arena shows them
         self.drafting = False  # is the draft on the screen?
+        self.draft, self.picks = None, {}  # see parse_picks()
+        self.chosen = None  # the pair the user picked for this draft, like "UR", instead of guess_pair()
         self.deck = []
         self.stats = None
         self.logs_off = False
@@ -62,12 +86,24 @@ class Game:
     def feed(self, line):
         """Apply one log line; yields after each game state so callers can look at it."""
         offered = parse_pack(line)
+        picked = parse_picks(line)
+        if picked:
+            draft, picks = picked
+            if draft and draft != self.draft:
+                self.chosen = None
+            # A pick can be logged twice, if Arena sends it again.
+            self.draft, self.picks = draft, {**self.picks, **picks} if draft and draft == self.draft else picks
         if "DETAILED LOGS:" in line:
             self.logs_off = "DISABLED" in line
         scenes = re.search(r'"fromSceneName": ?"(\w*)", ?"toSceneName": ?"(\w*)"', line)
         if scenes and "Draft" in scenes[0]:
             self.drafting = "Draft" in scenes[2]
         if offered:
+            draft = re.search(r'"draftId": ?"([^"]+)"', line)
+            if draft and draft[1] != self.draft or offered[:2] == (1, 1):  # a new draft; its first pack may not show
+                self.chosen = None
+            if draft and draft[1] != self.draft:
+                self.draft, self.picks = draft[1], {}
             self.pack, self.drafting = (*offered[:2], self.db.as_displayed(offered[2])), True
             code = self.db.set_of(offered[2])
             # The last cards of a pack can all be from a bonus sheet; a new draft starts with a big pack.
@@ -98,6 +134,24 @@ class Game:
             if "gameStateMessage" in m:
                 self.apply(m["gameStateMessage"])
                 yield m["gameStateMessage"]
+
+    def pair(self):
+        """The two colors to rate a draft by, like "WU": the ones the user picked, else guess_pair()."""
+        return self.chosen or self.guess_pair()
+
+    def guess_pair(self):
+        """The two colors you are drafting, like "WU", or None while that is open. Colorless picks don't count."""
+        fits, pair = dict.fromkeys(PAIRS, 0), None
+        for card in (self.db.card(grp) for grps in self.picks.values() for grp in grps):
+            if card and card.colors:
+                for colors in fits:
+                    fits[colors] += card.colors <= set(colors)
+            best, second = sorted(fits, key=fits.get, reverse=True)[:2]
+            if fits[best] >= PAIR_PICKS and fits[best] - fits[second] >= PAIR_LEAD:
+                pair = best
+            elif pair != best or fits[best] == fits[second]:
+                pair = None  # not as soon as the lead is below PAIR_LEAD, or the rates would change back and forth
+        return pair
 
     def find_cube(self, grps):
         names = {c.name for c in map(self.db.card, grps) if c and c.name not in BASICS}

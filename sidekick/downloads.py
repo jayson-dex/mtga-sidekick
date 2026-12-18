@@ -13,7 +13,7 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import Counter
+from collections import Counter, defaultdict
 
 import truststore
 
@@ -40,22 +40,46 @@ def log_error():
 
 
 def win_rates(game_data):
-    """17Lands game data (binary csv.gz file) -> {card name: GIH WR in percent}"""
+    """17Lands game data (binary csv.gz file) -> {"rates": {card name: GIH WR in percent}, "pairs": the same for each
+    two-color deck, like {"WU": {...}}, "averages": {"all": GIH WR of all cards together, "WU": ...},
+    "decks": {"WU": game win rate of these decks, "WU+": the same with a splash, ...}}"""
     with io.TextIOWrapper(gzip.open(game_data), encoding="utf-8", newline="") as f:
         rows = csv.reader(f)
         head = next(rows)
         col = {name: i for i, name in enumerate(head)}
-        won = col["won"]
+        won, colors, splash = col["won"], col["main_colors"], col["splash_colors"]  # main: without splashes
         cards = [(name[6:], i, col["opening_hand_" + name[6:]]) for name, i in col.items() if name.startswith("drawn_")]
-        seen, wins = Counter(), Counter()
+        seen, wins = defaultdict(Counter), defaultdict(Counter)  # by the deck's colors
+        games, won_games = Counter(), Counter()  # by the deck's colors, with a "+" for a splash
         for row in rows:
+            deck = row[colors] + "+" * bool(row[splash])
+            games[deck] += 1
+            won_games[deck] += row[won] == "True"
+            deck_seen, deck_wins = seen[row[colors]], wins[row[colors]]
             for name, drawn, opening in cards:
                 if row[drawn] != "0" or row[opening] != "0":
                     n = int(float(row[drawn] or 0)) + int(float(row[opening] or 0))
-                    seen[name] += n
+                    deck_seen[name] += n
                     if row[won] == "True":
-                        wins[name] += n
-    return {name: 100 * wins[name] / n for name, n in seen.items() if n >= MIN_SAMPLE}
+                        deck_wins[name] += n
+    pairs = [deck for deck in seen if len(deck) == 2 and seen[deck].total()]
+    seen["all"], wins["all"] = sum(seen.values(), Counter()), sum(wins.values(), Counter())
+
+    def rates(deck):
+        return {name: 100 * wins[deck][name] / n for name, n in seen[deck].items() if n >= MIN_SAMPLE}
+
+    return {
+        "rates": rates("all"),
+        "pairs": {deck: rates(deck) for deck in pairs},
+        "averages": {
+            deck: 100 * wins[deck].total() / seen[deck].total() for deck in ["all", *pairs] if seen[deck].total()
+        },
+        "decks": {
+            deck: 100 * won_games[deck] / n
+            for deck, n in games.items()
+            if len(deck.rstrip("+")) == 2 and n >= MIN_SAMPLE
+        },
+    }
 
 
 class Stats:
@@ -63,30 +87,48 @@ class Stats:
 
     def __init__(self, set_code):
         self.set_code, self.rates, self.note = set_code, {}, "Loading 17Lands win rates..."
+        self.pairs, self.averages, self.decks = {}, {}, {}  # see win_rates()
         threading.Thread(target=self.load, daemon=True).start()
 
     def load(self):
         path = os.path.join(DATA, f"{self.set_code}.json")
+        outdated = False
         try:
             with open(path, encoding="utf-8") as f:
-                self.rates = json.load(f)
+                data = json.load(f)
+            outdated = "decks" not in data  # up to 0.1.0 the file only had the rates, then no deck win rates
+            self.use(data if "pairs" in data else {"rates": data, "pairs": {}, "averages": {}})
         except (OSError, ValueError):
             pass
         try:
-            fresh = self.download(os.path.getmtime(path) if self.rates else None)
+            fresh = self.download(os.path.getmtime(path) if self.rates and not outdated else None)
             if fresh:
-                self.rates, modified = fresh
+                data, modified = fresh
+                self.use(data)
                 os.makedirs(DATA, exist_ok=True)
                 with open(path, "w", encoding="utf-8") as f:
-                    json.dump(self.rates, f)
+                    json.dump(data, f)
                 os.utime(path, (modified, modified))
             self.note = "" if self.rates else "No 17Lands data yet (published about 3 weeks after a set's release)"
         except Exception:  # a background thread has no one else to report to
             log_error()
             self.note = "" if self.rates else "Couldn't load 17Lands win rates"
 
+    def use(self, data):
+        self.rates, self.pairs, self.averages = data["rates"], data["pairs"], data["averages"]
+        self.decks = data.get("decks", {})
+
+    def rates_in(self, colors):
+        """-> ({card name: GIH WR in decks of two colors, like "WU"}, their average), or None with too little data.
+        Cards with too few games there are as far from the average as in all decks."""
+        if not self.pairs.get(colors):
+            return None
+        average = self.averages[colors]
+        shift = average - self.averages["all"]
+        return {name: rate + shift for name, rate in self.rates.items()} | self.pairs[colors], average
+
     def download(self, cached):
-        """-> (rates, last modified), or None if there is no data or the cache is current"""
+        """-> (win_rates(), last modified), or None if there is no data or the cache is current"""
         for event in EVENTS:
             request = urllib.request.Request(
                 GAME_DATA.format(self.set_code.replace(" ", "_"), event), headers={"User-Agent": "mtga-sidekick"}

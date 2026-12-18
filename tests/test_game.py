@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from sidekick.cards import Card
-from sidekick.game import Game, parse_deck, parse_pack
+from sidekick.game import Game, parse_deck, parse_pack, parse_picks
 from sidekick.render import render_deck
 
 PING = "Pinger (battlefield): {T}: Pinger deals 1 damage to any target."
@@ -20,6 +20,83 @@ def test_parse_pack():
     assert parse_pack(human) == (1, 2, [90701, 90416, 90606])
     assert parse_pack(bot) == (1, 2, [106237, 106252])
     assert parse_pack('{"DraftPack":[]}') is None
+
+
+def made(pick, *grps, draft="x"):
+    """The log line for a pick in a draft with other players, in the format that 17Lands' tracker reads."""
+    request = f'{{"DraftId":"{draft}","GrpIds":{list(grps)},"Pack":1,"Pick":{pick}}}'.replace('"', r"\"")
+    return f'[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {{"id":"1-2","request":"{request}"}}'
+
+
+def test_parse_picks():
+    assert parse_picks(made(2, 90701)) == ("x", {(1, 2): [90701]})
+    assert parse_picks(made(2, 90701, 90416)) == ("x", {(1, 2): [90701, 90416]})  # some events take two at a time
+    bot = r'{"Payload":"{\"PackNumber\":0,\"PickNumber\":2,\"DraftPack\":[\"5\"],\"PickedCards\":[\"7\",\"8\"]}"}'
+    assert parse_picks(bot) == (None, {(0, 0): [7, 8]})
+    assert parse_picks(bot.replace(r"\"7\",\"8\"", "")) == (None, {(0, 0): []})
+    assert parse_picks("[UnityCrossThreadLogger]==> EventPlayerDraftMakePick {}") is None
+    assert parse_picks('{"GrpIds":[1]}') is None
+
+
+def test_picks_start_over_with_a_new_draft(game):
+    def feed(line):
+        list(game.feed(line))
+        return [grp for grps in game.picks.values() for grp in grps]
+
+    def offer(draft, pick):
+        return f'Draft.Notify {{"draftId":"{draft}","SelfPick":{pick},"SelfPack":1,"PackCards":"101,104"}}'
+
+    assert feed(made(1, 101)) == [101]  # the first pack isn't always in the log
+    assert feed(offer("x", 2)) == [101]
+    assert feed(made(2, 104)) == feed(made(2, 104)) == [101, 104]  # sent twice
+    assert feed(offer("y", 1)) == []
+    assert feed(made(1, 106, draft="y")) == [106]
+    assert feed('{"DraftPack":["101"],"PackNumber":0,"PickNumber":2,"PickedCards":["104","105"]}') == [104, 105]
+    assert feed(offer("z", 1)) == []
+
+
+def test_pair(game, monkeypatch):
+    def pair(*picks):
+        game.picks = dict(enumerate([n] for n in range(len(picks))))
+        monkeypatch.setattr(game, "db", SimpleNamespace(card=lambda n: picks[n] and SimpleNamespace(colors=picks[n])))
+        return game.pair()
+
+    W, U, B, G = map(set, "WUBG")
+    assert pair() is None
+    assert pair(W, W, W, U, U) is None  # too early
+    assert pair(W, W, W, U, U, U) == "WU"
+    assert pair(W, W, W, U, U, W | U) == "WU"
+    assert pair(*[W] * 8) is None  # one color fits four pairs
+    assert pair(*[W] * 4, *[B] * 2, *[U] * 3) is None  # close
+    assert pair(*[W] * 4, *[U] * 3, B, G) == "WU"
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 2) == "WU"  # stays with a smaller lead
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 3) is None  # until another pair fits as many
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 4) is None
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 5) is None  # WB leads, but UB is close
+    assert pair(*[W] * 4, *[U] * 3, *[B] * 5, W) == "WB"
+    assert pair(*[W] * 3, *[U] * 2, set(), None) is None  # colorless or unknown
+    game.chosen = "UB"  # by the user
+    assert pair() == pair(*[W] * 4, *[U] * 3, *[B] * 5, W) == "UB"
+    assert game.guess_pair() == "WB"
+
+
+def test_chosen_pair_lasts_one_draft(game):
+    def offer(pack, pick, draft=""):
+        draft = f'"draftId":"{draft}",' if draft else ""
+        list(game.feed(f'Draft.Notify {{{draft}"SelfPick":{pick},"SelfPack":{pack},"PackCards":"101"}}'))
+        return game.chosen
+
+    offer(1, 2, "x")
+    game.chosen = "UB"
+    list(game.feed(made(2, 101)))
+    assert offer(1, 3, "x") == offer(2, 1, "x") == "UB"
+    assert offer(1, 2, "y") is None  # a new draft
+    game.chosen = "UB"
+    list(game.feed(made(3, 101, draft="z")))  # its first pack didn't show
+    assert game.chosen is None
+    game.chosen = "UB"
+    assert offer(2, 5) == "UB"  # bot drafts have no id
+    assert offer(1, 1) is None
 
 
 def test_parse_deck():

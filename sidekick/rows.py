@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw, ImageTk
 
 from sidekick.changelog import News
-from sidekick.render import Rating
+from sidekick.render import Average, Deck, Rating, rating_text
 
 PANEL, TEXT, DIM, GOLD = "#1C2331", "#EDE6D6", "#8C93A3", "#D9B45B"
 INK = "#1C2330"  # letters on mana symbols; not PANEL, which Windows doesn't draw
@@ -41,10 +41,11 @@ def rating_color(rating):
 
 
 def draw_rating(canvas, rating, right, height, font, color):
-    """Win rate and its bar from the set's average. -> where the space left of them ends"""
+    """Win rates and the bar from the average. -> where the space left of them ends"""
     line = font.metrics("linespace")
     middle, gap = height // 2, line // 2
-    if right > 18 * line:  # otherwise the name needs the room
+    brackets = font.measure(" (00.0)") if rating.pair is not None else 0  # also without any, to line up the rates
+    if right - brackets > 18 * line:  # otherwise the name needs the room
         half = 2 * line
         center = right - half
         if rating.gain is not None:
@@ -55,10 +56,10 @@ def draw_rating(canvas, rating, right, height, font, color):
             )
         canvas.create_line(center, 3, center, height - 3, fill=DIM)
         right = center - half - gap
-    canvas.create_text(
-        right, middle, anchor="e", font=font, fill=color, text=f"{rating.rate:.1f}" if rating.rate else "–"
-    )
-    return right - font.measure("00.0") - gap
+    if not rating.pair:
+        right -= brackets
+    canvas.create_text(right, middle, anchor="e", font=font, fill=color, text=rating_text(rating))
+    return right - font.measure("00.0") - (brackets if rating.pair else 0) - gap
 
 
 def draw_news(canvas, news, font):
@@ -89,11 +90,68 @@ def draw_news(canvas, news, font):
     canvas.configure(height=height)
 
 
+def draw_average(canvas, average, font, small, cache):
+    """Like "Set average 55.8% (UR 56.4%)", with the pair as mana symbols, framed in gold if the user chose it.
+    Without a pair, empty circles stand in for them. All that is tagged "pair": a click on it picks one."""
+    line = font.metrics("linespace")
+    height, size = round(line * 1.4), round(line * 0.95)
+    middle, x = height // 2, 0
+    canvas.delete("all")
+
+    def write(text):
+        nonlocal x
+        x = canvas.bbox(canvas.create_text(x, middle, anchor="w", font=font, fill=TEXT, text=text))[2]
+
+    write(f"Set average {average.rate:.1f}% (")
+    pad = 3 if average.chosen else 0  # room for the frame
+    start = x = x + pad
+    for symbol in average.pair or "  ":
+        if symbol.strip():
+            canvas.create_image(x, middle, anchor="w", image=pip(symbol, size, cache), tags="pair")
+            canvas.create_text(x + size / 2, middle, font=small, fill=INK, text=symbol, tags="pair")
+        else:
+            canvas.create_oval(x, middle - size // 2, x + size - 1, middle + size // 2, outline=DIM, tags="pair")
+        x += size + 2
+    x += pad - 2
+    if average.chosen:
+        canvas.create_rectangle(
+            start - pad, middle - size // 2 - pad, x, middle + size // 2 + pad, outline=GOLD, tags="pair"
+        )
+    arrow = canvas.create_text(x + 2, middle, anchor="w", font=small, fill=DIM, text="▾", tags="pair")
+    x = canvas.bbox(arrow)[2] + (line // 4 if average.pair else 0)
+    write(f"{average.in_pair:.1f}%)" if average.in_pair else "no data)" if average.pair else ")")
+    canvas.configure(height=height)
+
+
+def draw_deck(canvas, deck, font, small, cache):
+    """A line of the deck table: the pair as mana symbols, framed in gold if you draft it, then its win rates."""
+    line = font.metrics("linespace")
+    height, size, right = round(line * 1.4), round(line * 0.95), canvas.winfo_width()
+    middle, pad, x = height // 2, 3, 3
+    column = font.measure("With splash") + line  # the widest heading, and room between the columns
+    canvas.delete("all")
+    for symbol in deck.pair:
+        canvas.create_image(x, middle, anchor="w", image=pip(symbol, size, cache))
+        canvas.create_text(x + size / 2, middle, font=small, fill=INK, text=symbol)
+        x += size + 2
+    if deck.current:
+        canvas.create_rectangle(0, middle - size // 2 - pad, x - 2 + pad, middle + size // 2 + pad, outline=GOLD)
+    for i, text in enumerate(reversed(deck.rates)):
+        canvas.create_text(
+            right - i * column, middle, anchor="e", font=font, fill=TEXT if deck.pair else DIM, text=text
+        )
+    canvas.configure(height=height)
+
+
 def draw_row(canvas, row, card, font, small, cache):
-    """row: Rating, Row or News. font and small: for the text and for the letters in mana symbols.
+    """row: Rating, Row, Average, Deck or News. font and small: for the text and for the letters in mana symbols.
     cache: dict that keeps the symbols."""
     if isinstance(row, News):
         return draw_news(canvas, row, font)
+    if isinstance(row, Average):
+        return draw_average(canvas, row, font, small, cache)
+    if isinstance(row, Deck):
+        return draw_deck(canvas, row, font, small, cache)
     line = font.metrics("linespace")
     height, left, right = round(line * 1.4), 0, canvas.winfo_width()
     middle, gap, size = height // 2, line // 2, round(line * 0.95)

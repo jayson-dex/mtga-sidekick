@@ -9,14 +9,34 @@ from types import SimpleNamespace
 import pytest
 
 from sidekick import downloads
-from sidekick.downloads import Bonus, Cube, Images, Updater, bonus_cards, find_cube, load_cubes, newer, win_rates
+from sidekick.downloads import (
+    Bonus,
+    Cube,
+    Images,
+    Stats,
+    Updater,
+    bonus_cards,
+    find_cube,
+    load_cubes,
+    newer,
+    win_rates,
+)
 
 
 def test_win_rates(monkeypatch):
-    # 2 copies in a win, 1 in a loss -> 66.7%; B is below the sample limit.
+    # A: 2 copies in a win, 1 in a loss -> 66.7%; B is below the sample limit.
     monkeypatch.setattr(downloads, "MIN_SAMPLE", 3)
-    dump = "won,opening_hand_A,drawn_A,opening_hand_B,drawn_B\nTrue,1,1,0,1\nFalse,0,1,0,0\n"
-    assert win_rates(io.BytesIO(gzip.compress(dump.encode()))) == {"A": pytest.approx(66.67, abs=0.01)}
+    dump = (
+        "main_colors,splash_colors,won,opening_hand_A,drawn_A,opening_hand_B,drawn_B\n"
+        "WU,,True,1,1,0,1\nWU,,False,0,1,0,0\nBR,,False,0,1,0,0\nWUB,,True,0,4,0,0\n"
+        "WU,,True,0,0,0,0\n" + "WU,G,False,0,0,0,0\n" * 3 + "UB,R,True,0,0,0,0\n"  # games without A or B
+    )
+    assert win_rates(io.BytesIO(gzip.compress(dump.encode()))) == {
+        "rates": {"A": 75},  # 6 of 8, with the three-color deck
+        "pairs": {"WU": {"A": pytest.approx(66.67, abs=0.01)}, "BR": {}},
+        "averages": {"all": pytest.approx(77.78, abs=0.01), "WU": 75, "BR": 0},
+        "decks": {"WU": pytest.approx(66.67, abs=0.01), "WU+": 0},  # BR, UB+: too few games; WUB: three colors
+    }
 
 
 def test_find_cube():
@@ -33,12 +53,16 @@ def lands(tmp_path, monkeypatch):
     monkeypatch.setattr(downloads, "DATA", str(tmp_path / "data"))
     monkeypatch.setattr(downloads, "MIN_SAMPLE", 1)
     monkeypatch.setattr(downloads.threading, "Thread", lambda target, daemon: SimpleNamespace(start=target))
-    table = 'won,deck_A,opening_hand_A,drawn_A,"deck_B, C","opening_hand_B, C","drawn_B, C"\nTrue,1,1,0,1,0,0\n'
-    server = SimpleNamespace(fetched=[], online=True)
+    table = (
+        'main_colors,splash_colors,won,deck_A,opening_hand_A,drawn_A,"deck_B, C","opening_hand_B, C","drawn_B, C"\n'
+        "WU,,True,1,1,0,1,0,0\n"
+    )
+    server = SimpleNamespace(fetched=[], headers={}, online=True)
 
     def urlopen(request, timeout):
         url = request.full_url
         server.fetched.append(url)
+        server.headers = request.headers
         if not server.online:
             raise OSError
         if url == downloads.SETS:
@@ -57,10 +81,37 @@ def test_cube(lands):
     cube = Cube({"A", "B, C"})
     assert cube.set_code == "Cube - New" and cube.cards == ["A", "B, C"]
     assert cube.rates == {"A": 100} and cube.note == ""
+    assert cube.rates_in("WU") == ({"A": 100}, 100)
+    assert cube.decks == {"WU": 100}
     assert cube.fits({"A"}) and not cube.fits({"X"})
     assert not any("TDM" in url for url in lands.fetched)
     other = Cube({"X", "Y"})
     assert other.cards == [] and "No card list" in other.status and not other.fits({"X"})
+
+
+def test_rates_in_a_color_pair(lands):
+    stats = Stats("Cube - New")
+    stats.use(
+        {"rates": {"A": 60, "B": 50}, "pairs": {"BG": {"A": 70}, "UR": {}}, "averages": {"all": 55, "BG": 58, "UR": 1}}
+    )
+    assert stats.rates_in("BG") == ({"A": 70, "B": 53}, 58)  # B: too few games, 5 below the average as in all decks
+    assert stats.rates_in("UR") is None  # too few games for every card, so the average says little
+    assert stats.rates_in("WU") is None
+
+
+def test_rates_cached_by_older_versions_are_replaced(lands):
+    path = Path(downloads.DATA) / "Cube - New.json"
+    path.parent.mkdir()
+    path.write_text('{"A": 12}')
+    lands.online = False
+    stats = Stats("Cube - New")
+    assert stats.rates == {"A": 12} and stats.rates_in("WU") is None and stats.note == ""  # better than none
+    lands.online = True
+    assert Stats("Cube - New").rates == {"A": 100}
+    assert "If-modified-since" not in lands.headers  # otherwise 17Lands only says that nothing changed
+    lands.online = False
+    assert Stats("Cube - New").rates_in("WU") == ({"A": 100}, 100)  # from the new file
+    assert "If-modified-since" in lands.headers
 
 
 def test_cubes_are_fetched_once_a_day(lands):

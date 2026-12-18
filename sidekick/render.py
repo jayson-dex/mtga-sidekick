@@ -4,23 +4,49 @@ from collections import Counter, namedtuple
 from math import comb
 
 from sidekick.cards import CREATURE, INSTANT, LAND, SORCERY
+from sidekick.game import PAIRS
 from sidekick.mana import COLORS, unit_symbol
 
-Rating = namedtuple("Rating", "rate gain best")  # win rate, points above the set's average (both None if unknown)
+# rate: win rate; gain: points above the average, in decks of your colors once there is a pair; both None if unknown
+# pair: win rate in decks of your colors, 0 if they have too little data on the card, None while there is no pair
+Rating = namedtuple("Rating", "rate gain best pair", defaults=(None,))
+# The set's average win rate; pair: colors to rate by, or None; in_pair: the average there, None without data;
+# chosen: is the pair the user's choice?
+Average = namedtuple("Average", "rate pair in_pair chosen")
+# A line of the table of two-color decks: pair like "UR" ("" in its head), win rates without and with a splash as
+# text, and whether you draft that pair
+Deck = namedtuple("Deck", "pair rates current")
 Row = namedtuple("Row", "name lead note symbols", defaults=("", "", ()))  # lead: number in front of the name
 
 
 def rate_pack(game):
-    """-> ([(Rating, card)] in the order Arena shows the pack, the set's average). Unknown cards are (None, None)."""
+    """-> ([(Rating, card)] in the order Arena shows the pack, the set's average, your colors, the average in decks of
+    these). Unknown cards are (None, None); the last two are None while there is no pair, or no data for it."""
     rates = game.stats.rates if game.stats else {}
     average = sum(rates.values()) / len(rates) if rates else None
+    pair = game.pair()
+    in_pair = game.stats.rates_in(pair) if pair and rates else None
+    if not in_pair:
+        pair = None
+    ranked, middle = in_pair or (rates, average)  # what the cards are compared by
+    own = game.stats.pairs[pair] if pair else {}
+
+    def rating(name):
+        if name not in rates:
+            return Rating(None, None, False, 0 if pair else None)
+        return Rating(rates[name], ranked[name] - middle, ranked[name] == best, own.get(name, 0) if pair else None)
+
     cards = [game.db.card(grp) for grp in game.pack[2]]
-    found = [c and rates.get(c.name.split(" // ")[0]) for c in cards]
-    best = max(filter(None, found), default=None)
-    return [
-        (Rating(rate, rate and rate - average, bool(rate) and rate == best), c) if c else (None, None)
-        for rate, c in zip(found, cards)
-    ], average
+    names = [c and c.name.split(" // ")[0] for c in cards]
+    best = max((ranked[n] for n in names if n in ranked), default=None)
+    rows = [(rating(n), c) if c else (None, None) for n, c in zip(names, cards)]
+    return rows, average, pair, middle if pair else None
+
+
+def rating_text(rating):
+    """Like "55.2 (57.7)": the win rate, and in brackets that in decks of your colors if it is known."""
+    rate = f"{rating.rate:.1f}" if rating.rate else "–"
+    return f"{rate} ({rating.pair:.1f})" if rating.pair else rate
 
 
 def render_badges(game):
@@ -30,14 +56,30 @@ def render_badges(game):
 
 def render_pack(game):
     pack, pick, _ = game.pack
-    rows, average = rate_pack(game)
-    out = [(f"Pack {pack}, pick {pick}", None), ("Win rates when drawn: data from 17Lands", None)]
+    rows, average, pair, in_pair = rate_pack(game)
+    code = game.stats and game.stats.set_code
+    out = [(Row(f"Pack {pack}, pick {pick}", note=code or ""), None)]
     if average:
-        out.append((f"Set average: {average:.1f}%", None))
-    out.append(("", None))
+        out.append((Average(average, pair or game.chosen, in_pair, bool(game.chosen)), None))
+    out += [("Win rates when drawn, by 17Lands", None), ("", None)]
     if game.stats and game.stats.note:
         out += [(game.stats.note, None), ("", None)]
-    return out + sorted((row for row in rows if row[1]), key=lambda row: -(row[0].rate or 0))
+    return out + sorted((row for row in rows if row[1]), key=lambda row: (row[0].gain is None, -(row[0].gain or 0)))
+
+
+def render_decks(game):
+    """The win rate of each two-color deck, best first, after the heading for the divider; empty without data."""
+    decks = game.stats.decks if game.stats else {}
+    if not decks:
+        return []
+
+    def text(deck):
+        return f"{decks[deck]:.1f}%" if deck in decks else "–"
+
+    pair = game.pair()
+    best = sorted(PAIRS, key=lambda p: -decks.get(p, 0))
+    head = [("Games won by decks, by 17Lands", None), (Deck("", ("Two colors", "With splash"), False), None)]
+    return head + [(Deck(p, (text(p), text(p + "+")), p == pair), None) for p in best]
 
 
 def detailed_odds(left, cards):
@@ -99,7 +141,7 @@ def render(game, detailed=False, ignore_any=False):
             ("Detailed Logs (Plugin Support), then restart Arena.", None),
         ], []
     if game.pack:
-        return render_pack(game), []
+        return render_pack(game), render_decks(game)
     if not game.active():
         return [("Waiting for a draft pack or a game...", None)], []
     v = game.view(ignore_any)
