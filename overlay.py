@@ -12,13 +12,16 @@ Card images come from Scryfall when the mouse rests on a card name.
 import signal
 import sys
 
-from sidekick.cards import CardDB
-from sidekick.game import Game
-from sidekick.window import run_overlay
+from sidekick.dlls import load_dlls
+
+# Other modules of Sidekick are only imported in functions, after load_dlls(): they need the DLLs.
 
 
 def replay(path):
     """For every instant/flash card an opponent cast from hand: did the list right before contain it?"""
+    from sidekick.cards import CardDB
+    from sidekick.game import Game
+
     game, hits, misses, last, on_stack = Game(CardDB(path)), 0, [], None, set()
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -50,6 +53,8 @@ def replay(path):
 
 
 def demo():
+    from sidekick.window import run_overlay
+
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # tkinter would swallow Ctrl+C
     lines = [
         "Opponent: 3 open mana, 4 cards in hand",
@@ -65,9 +70,12 @@ def demo():
 
 
 if __name__ == "__main__":
+    load_dlls()
     if len(sys.argv) == 3 and sys.argv[1] == "--replay":
         replay(sys.argv[2])
     elif sys.argv[1:] == ["--demo"]:
         demo()
     else:
+        from sidekick.window import run_overlay
+
         run_overlay()

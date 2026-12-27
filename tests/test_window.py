@@ -1,6 +1,6 @@
 import pytest
 
-from sidekick import downloads, window
+from sidekick import downloads
 from sidekick.layout import (
     DOCK_WIDTH,
     card_slots,
@@ -13,7 +13,6 @@ from sidekick.layout import (
     save_layout,
     upper_height,
 )
-from sidekick.window import import_unlocked
 
 DEFAULT = (None, 10, 0.5, 97, False, False, True)
 
@@ -133,25 +132,3 @@ def test_drag():
     assert drag(box, (1, 1), 10, 20) == (100, 100, 410, 320)
     assert drag(box, (-1, -1), 10, 20) == (110, 120, 390, 280)  # the opposite corner stays put
     assert drag(box, (-1, -1), 999, 999) == (300, 300, 200, 100)  # also at the smallest size
-
-
-@pytest.mark.parametrize(
-    "error, locked, calls", [(ImportError, 2, 3), (ImportError, 99, 5), (ModuleNotFoundError, 99, 1)]
-)
-def test_import_waits_for_a_locked_dll(monkeypatch, error, locked, calls):
-    tried = []
-
-    def load(name):
-        tried.append(name)
-        if len(tried) <= locked:
-            raise error("DLL load failed")
-        return "module"
-
-    monkeypatch.setattr(window.importlib, "import_module", load)
-    monkeypatch.setattr(window.time, "sleep", lambda seconds: None)
-    if locked < 5:
-        assert import_unlocked("tkinter", tries=5) == "module"
-    else:
-        with pytest.raises(error):
-            import_unlocked("tkinter", tries=5)
-    assert len(tried) == calls
